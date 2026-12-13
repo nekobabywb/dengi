@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Деньги Neko Baby</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F5F1EA;--card:#fff;--text:#1F2A26;--muted:#66706B;--line:#F0EBE3;--track:#EFE9DF;--brand:#1E5944;--check:#1E5944;--ckb:#CFC8BC;
+--peach:#F2A65A;--peachSoft:#FBE2C5;--peachText:#3D2306;--okSoft:#DDEFE7;--okText:#123A2C;--okSub:#2F5A4A;--bad:#9B2C1C;--badSoft:#FCE4E0;
+--t-fab:#DDEFE7;--s-fab:#1E5944;--t-cargo:#FBE2C5;--s-cargo:#8A4A0C;--t-ff:#ECE6F8;--s-ff:#4B3A8F;--t-tr:#E2ECF8;--s-tr:#1F4E89;--t-sal:#FBE3EA;--s-sal:#8E2747;--t-gray:#EFE9DF;--s-gray:#66706B;--sheet:#fff}
+html.dark{--bg:#121513;--card:#1C211F;--text:#EEF1EF;--muted:#A3ACA7;--line:#2A302D;--track:#2A302D;--brand:#1E5944;--check:#3BA877;--ckb:#4A524E;
+--peach:#F2A65A;--peachSoft:#3E2D1B;--peachText:#F2B37A;--okSoft:#1F3A30;--okText:#BFEBD7;--okSub:#9CCDB6;--bad:#FFA494;--badSoft:#3D1F1B;
+--t-fab:#1F3A30;--s-fab:#7FD1AE;--t-cargo:#3E2D1B;--s-cargo:#F2B37A;--t-ff:#2A2440;--s-ff:#B6A6F0;--t-tr:#1C2B3E;--s-tr:#8DB7EE;--t-sal:#3B2029;--s-sal:#F09BB5;--t-gray:#2A302D;--s-gray:#A3ACA7;--sheet:#1C211F}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Nunito',system-ui,-apple-system,sans-serif;font-size:15px}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px 110px;display:flex;flex-direction:column;gap:16px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.muted{color:var(--muted)}
+.card{background:var(--card);border-radius:24px;padding:4px 16px}
+.pad{padding:16px}
+.hero{background:#1E5944;color:#fff;border-radius:28px;padding:22px 20px 18px;display:flex;flex-direction:column;gap:12px}
+.hero .lbl{font-size:14px;font-weight:600;color:rgba(255,255,255,.82)}
+.hero h1{margin:0;font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1}
+.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.bar i{display:block;height:100%;background:var(--peach);border-radius:4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:rgba(255,255,255,.12);border-radius:16px;padding:10px 12px;border:0;text-align:left;color:#fff}
+.stat small{display:block;font-size:12px;color:rgba(255,255,255,.8)}.stat b{font-size:18px;font-weight:800}
+.chips{display:flex;gap:8px}
+.chip{flex:1;border:0;background:var(--card);color:var(--brand);font-weight:800;font-size:13px;border-radius:20px;min-height:44px;padding:8px 6px;cursor:pointer}
+html.dark .chip{color:#7FD1AE}
+.notice{border-radius:18px;padding:12px 14px;font-size:14px;display:flex;gap:10px;align-items:center}
+.notice.warn{background:var(--peachSoft);color:var(--peachText)}.notice.bad{background:var(--badSoft);color:var(--bad)}
+.notice button{margin-left:auto;border:0;border-radius:14px;padding:8px 12px;font-weight:800;background:var(--card);color:inherit;white-space:nowrap}
+.hrow{display:flex;justify-content:space-between;align-items:baseline;padding:4px 4px 0;gap:8px}
+.hrow b{font-size:17px;font-weight:800}.hrow span{font-size:13px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer}
+.card>.row:first-child{border-top:0}
+.ic{width:36px;height:36px;flex:none;border-radius:13px;display:grid;place-items:center}
+.ic svg{width:19px;height:19px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.t{flex:1;min-width:0}.t b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis}.t small{display:block;font-size:12px;color:var(--muted)}
+.amt{text-align:right;font-weight:800;font-size:14px}.amt small{display:block;font-weight:600;font-size:11px;color:var(--muted)}
+.ck{width:26px;height:26px;flex:none;border-radius:50%;border:2px solid var(--ckb);display:grid;place-items:center}
+.ck.on{background:var(--check);border-color:var(--check)}.ck.on:after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+.ck.wait{border-style:dashed;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.ck.none{border:0}
+.row.paid{opacity:.5}.row.paid .t b{text-decoration:line-through}
+.tag{display:inline-block;font-size:11px;font-weight:800;border-radius:10px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.tag.bad{background:var(--badSoft);color:var(--bad)}.tag.est{background:var(--t-gray);color:var(--s-gray)}.tag.mv{background:var(--peachSoft);color:var(--peachText)}
+.foot{display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
+.foot.neg{margin:4px -8px 8px;padding:10px 12px;background:var(--badSoft);border-radius:16px;border:0;color:var(--bad);font-weight:700}
+.inc{display:flex;align-items:center;gap:12px;background:var(--okSoft);border-radius:24px;padding:12px 16px}
+.inc b{color:var(--okText);font-weight:800}.inc small{display:block;font-size:12px;color:var(--okSub)}
+.inc.fc{background:var(--card)}.inc.fc b{color:var(--text)}.inc.fc small{color:var(--muted)}
+.lenta{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:4px}
+.lenta:before{content:"";position:absolute;left:12%;right:12%;top:21px;height:3px;border-radius:2px;background:var(--track)}
+.step{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.step .lb{font-size:11px;color:var(--muted);font-weight:700}.step .v{font-size:13px;font-weight:800}.step .s{font-size:11px;color:var(--muted)}
+.wbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.pill{font-size:12px;font-weight:800;color:var(--peachText);background:var(--peachSoft);padding:4px 10px;border-radius:20px}
+html.dark .pill{background:#F2A65A;color:#3D2306}
+.mini{border:0;border-radius:14px;padding:7px 12px;font-weight:800;font-size:13px;background:var(--okSoft);color:var(--okText);cursor:pointer}
+.more{border:0;background:var(--card);border-radius:20px;padding:12px;font-weight:800;color:var(--brand);cursor:pointer}
+html.dark .more{color:#7FD1AE}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:28px 28px 0 0;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:10px 8px calc(14px + env(safe-area-inset-bottom));font-size:11px;font-weight:700;z-index:5;box-shadow:0 -1px 0 var(--line)}
+nav button{border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-size:11px;font-weight:700}
+nav button.on{color:var(--brand)}html.dark nav button.on{color:#7FD1AE}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav .plus{width:52px;height:52px;border-radius:18px;background:var(--check);display:grid;place-items:center;margin:0 auto}
+nav .plus svg{stroke:#fff;stroke-width:2.6}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--sheet);width:100%;max-width:520px;border-radius:28px 28px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-height:92vh;overflow:auto}
+.sheet h2{margin:0;font-size:20px;font-weight:800}.sheet p{margin:0;color:var(--muted);font-size:14px}
+.f{display:flex;flex-direction:column;gap:6px}.f label{font-size:13px;font-weight:700;color:var(--muted)}
+.f input,.f select{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px;font-size:17px;font-weight:700;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:14px;padding:3px}
+.seg button{border:0;background:none;border-radius:11px;padding:10px;font-weight:800;color:var(--muted)}.seg button.on{background:var(--card);color:var(--text)}
+.btn{border:0;border-radius:18px;padding:15px;font-weight:800;font-size:16px;background:var(--check);color:#fff;cursor:pointer;min-height:50px}
+.btn.sec{background:var(--bg);color:var(--text)}.btn.danger{background:var(--badSoft);color:var(--bad)}
+.err{color:var(--bad);font-size:13px;font-weight:700;min-height:0}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;background:#1F2A26;color:#fff;border-radius:18px;padding:13px 16px;display:flex;gap:12px;align-items:center;z-index:20;font-size:14px}
+html.dark .toast{background:#EEF1EF;color:#121513}
+.toast button{margin-left:auto;border:0;background:none;color:var(--peach);font-weight:800;font-size:14px}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.res{border-radius:16px;padding:12px 14px;font-weight:700;font-size:14px}.res.ok{background:var(--okSoft);color:var(--okText)}.res.no{background:var(--badSoft);color:var(--bad)}
+.top{display:flex;align-items:center;justify-content:space-between}
+.top small{font-size:13px;color:var(--muted);font-weight:600;display:block}.top b{font-size:20px;font-weight:800}
+.rf{width:40px;height:40px;border-radius:14px;background:var(--card);border:0;display:grid;place-items:center;cursor:pointer}
+.rf svg{width:20px;height:20px;fill:none;stroke:var(--brand);stroke-width:2.2;stroke-linecap:round}html.dark .rf svg{stroke:#7FD1AE}
+.rf.spin svg{animation:spin 1s linear infinite}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="empty">Загружаю…</div></div>
+<nav id="nav"></nav>
+<div id="layer"></div>
+<script>
+// Адрес серверной части (Google Apps Script, «Развернуть как веб-приложение»)
+var API_URL = 'https://script.google.com/macros/s/AKfycbz_BnxMnKOBaJDnMEzHOGaubUzihlWd8-3OgC146pXEZt02ZU0w-B2ki0u0VhfBXMS1aQ/exec';
+
+var tg = window.Telegram && window.Telegram.WebApp, S = null, TAB = 'cal', SHOW = 4, PENDING = {}, busy = false;
+var DEMO = /[?&]demo/.test(location.search);
+var MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+var MONF = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function rub(n) { return Math.round(n).toLocaleString('ru-RU') + ' ₽'; }
+function usd(n) { return (Math.round(n * 100) / 100).toLocaleString('ru-RU') + ' $'; }
+function short(iso) { return iso ? +iso.slice(8, 10) + ' ' + MON[+iso.slice(5, 7) - 1] : ''; }
+function longd(iso) { return iso ? +iso.slice(8, 10) + ' ' + MONF[+iso.slice(5, 7) - 1] : ''; }
+function addD(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function days(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
+function todayIso() { var d = new Date(Date.now() + 3 * 3600e3); return d.toISOString().slice(0, 10); }
+
+// ───── тема ─────
+function theme() {
+  var dark = tg && tg.colorScheme === 'dark';
+  if (!tg && window.matchMedia) dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (/[?&]dark/.test(location.search)) dark = true;
+  document.documentElement.classList.toggle('dark', dark);
+  var bg = dark ? '#121513' : '#F5F1EA';
+  if (tg && tg.setHeaderColor) { try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(dark ? '#1C211F' : '#FFFFFF'); } catch (e) {} }
+}
+
+// ───── связь с сервером ─────
+function api(act, extra) {
+  if (DEMO) return demoApi(act, extra);
+  var body = Object.assign({ init: tg ? tg.initData : '', act: act }, extra || {});
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'Ошибка сервера'); return j; });
+}
+function demoApi(act) {
+  return fetch('demo.json').then(function (r) { return r.json(); }).then(function (st) {
+    return new Promise(function (res) { setTimeout(function () { res({ ok: true, state: st, msg: act === 'state' ? '' : 'Готово (демо)' }); }, 300); });
+  });
+}
+function load(quiet) {
+  var rf = document.querySelector('.rf');
+  if (rf) rf.classList.add('spin');
+  return api('state').then(function (j) { setState(j.state); })
+    .catch(function (e) { if (!quiet || !S) fail(e.message); })
+    .then(function () { var r = document.querySelector('.rf'); if (r) r.classList.remove('spin'); });
+}
+function setState(st) {
+  S = st; PENDING = {};
+  try { localStorage.setItem('dg_state', JSON.stringify(st)); } catch (e) {}
+  render();
+}
+function act(name, extra, okMsg, undoId) {
+  if (busy) return Promise.reject(new Error('Подождите, сохраняю…'));
+  busy = true;
+  return api(name, extra).then(function (j) {
+    busy = false; setState(j.state);
+    var appId = undoId || null;
+    toast(j.msg || okMsg || 'Сохранено', appId);
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+    return j;
+  }).catch(function (e) { busy = false; PENDING = {}; render(); toast(e.message); throw e; });
+}
+function fail(msg) {
+  document.getElementById('app').innerHTML = '<div class="empty"><b>Не получилось загрузить</b><br><br>' + esc(msg) +
+    '<br><br><button class="more" onclick="load()">Повторить</button></div>';
+}
+
+// ───── иконки ─────
+var P = {
+  fab: '<path d="M3 21h18M5 21V10l5 3V10l5 3V5l4 2v14"/>',
+  cargo: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  ff: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  tr: '<path d="M4 9h14l-4-4M20 15H6l4 4"/>',
+  sal: '<circle cx="12" cy="8" r="4"/><path d="M5 21c1-4 4-6 7-6s6 2 7 6"/>',
+  edu: '<path d="M3 9l9-4 9 4-9 4-9-4zM7 11v5c3 2 7 2 10 0v-5"/>',
+  claude: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 21h18"/>',
+  wb: '<path d="M4 9l1-5h14l1 5M4 9v11h16V9M4 9h16"/>',
+  in: '<path d="M12 5v14M5 12h14"/>',
+  other: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
+  fc: '<path d="M4 19l5-6 4 3 7-9"/>', go: '<path d="M5 12h14M13 6l6 6-6 6"/>', ok: '<path d="M5 12l5 5 9-10"/>'
+};
+var KIND = { factory: ['fab', 'fab'], cargo: ['cargo', 'cargo'], ff: ['ff', 'ff'], transfer: ['tr', 'tr'], salary: ['sal', 'sal'],
+  claude: ['claude', 'ff'], debt: ['edu', 'sal'], bank: ['bank', 'gray'], manual: ['other', 'gray'] };
+function icon(kind, tint) {
+  var k = KIND[kind] || [kind, tint || 'gray'];
+  return '<span class="ic" style="background:var(--t-' + k[1] + ')"><svg viewBox="0 0 24 24" style="stroke:var(--s-' + k[1] + ')">' + (P[k[0]] || P.other) + '</svg></span>';
+}
+function paidKind(title) {
+  if (/Фабрик/.test(title)) return 'factory'; if (/Карго/.test(title)) return 'cargo'; if (/Фулфил/.test(title)) return 'ff';
+  if (/Перевод/.test(title)) return 'transfer'; if (/Зарплат|Амин/.test(title)) return 'salary'; return 'manual';
+}
+
+// ───── экран ─────
+function render() {
+  if (!S) return;
+  var h = '';
+  if (TAB === 'cal') h = renderCal();
+  else if (TAB === 'inc') h = renderIncomes();
+  else if (TAB === 'debt') h = renderDebts();
+  else if (TAB === 'log') h = renderLog();
+  document.getElementById('app').innerHTML = h;
+  renderNav();
+}
+
+function header(title) {
+  return '<div class="top"><div><small>Neko Baby</small><b>' + esc(title) + '</b></div>' +
+    '<button class="rf" aria-label="Обновить" onclick="load()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></button></div>';
+}
+
+function renderCal() {
+  var r = S.ru, t = S.tr, w = S.wb, today = S.asOf, h = header('Деньги на ' + longd(today));
+  // главная карточка
+  var horizonDays = Math.max(1, days(today, r.horizon)), toRun = r.runway ? Math.max(0, days(today, r.runway)) : horizonDays;
+  var pct = Math.min(100, Math.round(toRun / Math.min(60, horizonDays) * 100));
+  h += '<div class="hero"><div class="lbl">Можно тратить прямо сейчас</div><h1 class="num">' + rub(r.free) + '</h1>' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:rgba(255,255,255,.85)">' +
+    '<span>' + (r.runway ? 'Денег хватит до <b style="color:#F8C48C;font-weight:800">' + short(r.runway) + '</b>' : 'Денег хватает на весь план') + '</span>' +
+    '<span>' + (r.nextIncome ? 'выплата WB ' + short(r.nextIncome) : '') + '</span></div>' +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    '<div style="display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.75)"><span>сегодня</span><span>' + short(addD(today, Math.min(60, horizonDays))) + '</span></div></div>' +
+    '<div class="stats"><button class="stat" onclick="sheetRecount()"><small>Россия, на счетах</small><b class="num">' + rub(r.onAccounts) + '</b></button>' +
+    '<button class="stat" onclick="document.getElementById(\'turkey\').scrollIntoView({behavior:\'smooth\'})"><small>Турция, на руках</small><b class="num">' + usd(t.onHand) + '</b></button></div></div>';
+  // предупреждения
+  var stale = r.recountDate ? days(r.recountDate, today) : 99;
+  if (stale >= 7) h += '<div class="notice warn">Остаток в России посчитан ' + (r.recountDate ? short(r.recountDate) : 'давно') + '. Пересчитайте, чтобы цифры были точными.<button onclick="sheetRecount()">Пересчитал</button></div>';
+  if (S.overdue) h += '<div class="notice bad">Просрочено строк: ' + S.overdue + '. Они стоят первыми — отметьте оплату или перенесите.</div>';
+  h += '<div class="chips"><button class="chip" onclick="sheetRecount()">Пересчитал</button><button class="chip" style="flex:1.3" onclick="sheetCanPay()">Могу заплатить?</button><button class="chip" onclick="sheetTransfer()">В Турцию</button></div>';
+  // лента WB
+  h += '<div class="card pad"><div class="wbhead"><b style="font-size:16px;font-weight:800">Деньги с WB</b>' +
+    (w.toWithdraw >= 1000 && w.withdrawDay ? '<span class="pill">Вывести ' + (w.withdrawDay <= today ? 'сегодня' : short(w.withdrawDay)) + '</span>' : '') + '</div>' +
+    '<div class="lenta">' +
+    step('fc', 'fab', 'Придёт', '≈' + Math.round(w.next4w / 1000) + ' тыс', 'за 4 недели') +
+    step('wb', 'cargo', 'К выводу', Math.round(w.toWithdraw).toLocaleString('ru-RU'), w.toWithdrawSource === 'api' ? 'по кабинету' : 'по отчётам') +
+    step('go', 'tr', 'В пути', Math.round(w.inTransit).toLocaleString('ru-RU'), w.transitNext ? '≈ ' + short(w.transitNext < today ? today : w.transitNext) : '—') +
+    '<div class="step"><span class="ic" style="background:var(--check)"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.6">' + P.ok + '</svg></span><span class="lb">На счёт</span><span class="v">по факту</span><span class="s">в тот день</span></div>' +
+    '</div>';
+  w.transitList.forEach(function (x) {
+    h += '<div class="row" style="cursor:default"><div class="t"><b class="num">' + rub(x.rub) + (x.overdue ? '<span class="tag bad">задерживается</span>' : '') + '</b>' +
+      '<small>заявка ' + short(x.req) + ' · ожидается ≈ ' + short(x.date) + (x.note ? ' · ' + esc(x.note) : '') + '</small></div>' +
+      '<button class="mini" onclick="sheetArrived(\'' + esc(x.id) + '\',' + x.rub + ')">Пришло</button></div>';
+  });
+  h += '</div>';
+  // блоки
+  S.blocks.slice(0, SHOW).forEach(function (b, i) {
+    if (b.income) {
+      var fc = b.income.list.every(function (x) { return x.kind === 'forecast'; });
+      var ic = fc ? icon('fc', 'gray') : '<span class="ic" style="background:var(--check)"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4">' + P.in + '</svg></span>';
+      h += '<div class="inc' + (fc ? ' fc' : '') + '">' + ic +
+        '<div style="flex:1"><b>' + (fc ? 'Выплата WB, прогноз' : 'Выплата WB') + '</b><small>≈ ' + short(b.from) + (fc ? ' · по прогнозу продаж' : ' · учту в день прихода') + '</small></div>' +
+        '<b class="num" style="font-size:16px">+' + rub(b.income.rub) + '</b></div>';
+    }
+    h += '<div class="hrow"><b>' + (i === 0 ? 'Сейчас – ' + short(b.to) : short(b.from) + ' – ' + short(b.to)) + '</b><span class="num">' + (i === 0 ? 'на счетах ' : 'будет ') + rub(b.start) + '</span></div>';
+    h += '<div class="card">';
+    (b.paid || []).forEach(function (p) { h += paidRow(p); });
+    b.items.forEach(function (it) { h += itemRow(it); });
+    if (!b.items.length && !(b.paid || []).length) h += '<div class="row" style="cursor:default"><div class="t"><small>Платежей нет</small></div></div>';
+    h += b.remain < 0 ? '<div class="foot neg"><span>Не хватает до выплаты</span><span class="num">−' + rub(-b.remain) + '</span></div>'
+      : '<div class="foot"><span class="muted">Останется</span><b class="num">' + rub(b.remain) + '</b></div>';
+    h += '</div>';
+  });
+  if (S.blocks.length > SHOW) h += '<button class="more" onclick="SHOW+=4;render()">Показать дальше</button>';
+  // Турция
+  h += '<div class="hrow" id="turkey"><b>Турция</b><span class="num">на руках ' + usd(t.onHand) + '</span></div><div class="card">';
+  S.paidRecent.filter(function (p) { return p.country === 'TR' && !p.transfer; }).forEach(function (p) { h += paidRow(p, true); });
+  var shown = 0;
+  t.rows.forEach(function (row) {
+    if (shown >= 9) return;
+    if (row.type === 'in') { h += '<div class="row" style="cursor:default">' + icon('transfer') + '<div class="t"><b>Перевод из России</b><small>' + short(row.date) + ' · план, отметьте в календаре России</small></div><div class="amt num" style="color:var(--s-fab)">+' + usd(row.usd) + '</div><span class="ck none"></span></div>'; }
+    else { h += itemRow(row.item, true); }
+    shown++;
+  });
+  if (!t.rows.length) h += '<div class="row" style="cursor:default"><div class="t"><small>Платежей нет</small></div></div>';
+  h += '</div>';
+  return h;
+}
+
+function step(ic, tint, lb, v, s) {
+  return '<div class="step">' + icon(ic, tint) + '<span class="lb">' + lb + '</span><span class="v num">' + v + '</span><span class="s">' + s + '</span></div>';
+}
+
+function itemRow(it, tr) {
+  var pend = PENDING[it.id], mainUsd = it.cur === 'USD';
+  var ap = it.estimate ? '≈ ' : '';
+  var amt = mainUsd ? ap + usd(it.usd) + (tr ? '' : '<small>≈ ' + rub(it.rub) + '</small>') : ap + rub(it.rub);
+  var dd = it.date < S.asOf ? short(it.date) : short(it.date);
+  var tags = (it.overdue || it.date < S.asOf ? '<span class="tag bad">просрочено</span>' : '') + (it.moved ? '<span class="tag mv">перенесено</span>' : '');
+  var ck = it.auto ? '<span class="ck none"></span>' : '<span class="ck' + (pend ? ' wait' : '') + '"></span>';
+  return '<button class="row" onclick="sheetPay(\'' + esc(it.id) + '\')"' + (it.auto ? ' disabled style="cursor:default"' : '') + '>' + icon(it.kind) +
+    '<div class="t"><b>' + esc(it.title) + tags + '</b><small>' + dd + (it.sub ? ' · ' + esc(it.sub) : '') + '</small></div>' +
+    '<div class="amt num">' + amt + '</div>' + ck + '</button>';
+}
+
+function paidRow(p, tr) {
+  var amt = tr || (p.usd && p.country === 'TR') ? usd(p.usd) : rub(p.rub || p.usd * S.rate);
+  return '<button class="row paid" onclick="sheetUndo(\'' + esc(p.appId || '') + '\',\'' + esc(p.title) + '\')">' + icon(paidKind(p.title)) +
+    '<div class="t"><b>' + esc(p.title) + '</b><small>' + short(p.date) + ' · оплачено' + (p.what ? ' · ' + esc(p.what) : '') + '</small></div><div class="amt num">' + amt + '</div><span class="ck on"></span></button>';
+}
+
+function allItems() {
+  var out = [];
+  S.blocks.forEach(function (b) { out = out.concat(b.items); });
+  S.tr.rows.forEach(function (r) { if (r.item) out.push(r.item); });
+  return out;
+}
+function findItem(id) { return allItems().filter(function (x) { return x.id === id; })[0]; }
+
+function renderIncomes() {
+  var h = header('Поступления'), w = S.wb;
+  h += '<div class="card pad"><div class="t"><small>К выводу сейчас</small><b class="num" style="font-size:22px">' + rub(w.toWithdraw) + '</b><small>' +
+    (w.toWithdrawSource === 'api' ? 'по кабинету WB на ' + esc(w.apiAt) : 'по отчётам WB') + ' · деньги идут ≈ ' + w.payoutDays + ' дн. после заявки</small></div></div><div class="card">';
+  var KN = { transit: 'в пути', available: 'можно вывести', reported: 'по отчёту, вывод ' , forecast: 'прогноз' };
+  S.incomes.forEach(function (x) {
+    var st = x.kind === 'reported' ? 'по отчёту, вывод ' + short(x.req) : (x.kind === 'available' ? 'вывести ' + short(x.req) : KN[x.kind]);
+    h += '<div class="row" style="cursor:default">' + icon(x.kind === 'forecast' ? 'fc' : 'wb', x.kind === 'forecast' ? 'gray' : 'cargo') +
+      '<div class="t"><b>≈ ' + short(x.date) + (x.overdue ? '<span class="tag bad">задерживается</span>' : '') + '</b><small>' + st + (x.periods.length ? ' · ' + esc(x.periods.join(', ')) : '') + '</small></div>' +
+      '<div class="amt num">' + rub(x.rub) + '</div>' + (x.kind !== 'forecast' ? '<button class="mini" onclick="sheetArrived(\'' + esc(x.id) + '\',' + x.rub + ')">Пришло</button>' : '') + '</div>';
+  });
+  return h + '</div>';
+}
+
+function renderDebts() {
+  var h = header('Долги'), it = allItems(), groups = [['factory', 'Фабрика', 'USD'], ['cargo', 'Карго', 'RUB'], ['ff', 'Фулфилмент', 'RUB'], ['debt', 'Долг за обучение', 'RUB']];
+  groups.forEach(function (g) {
+    var xs = it.filter(function (x) { return x.kind === g[0]; }).sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    if (!xs.length) return;
+    var sum = xs.reduce(function (s, x) { return s + (g[2] === 'USD' ? x.usd : x.rub); }, 0);
+    h += '<div class="hrow"><b>' + g[1] + '</b><span class="num">' + (g[2] === 'USD' ? usd(sum) + ' · ≈ ' + rub(sum * S.rate) : rub(sum)) + '</span></div><div class="card">';
+    xs.forEach(function (x) { h += itemRow(x); });
+    h += '</div>';
+  });
+  h += '<div class="card pad"><small class="muted">Налоги и взносы (отсрочка до августа 2027) и доля Арсена (май и октябрь 2027) дальше горизонта календаря — добавлю их сюда отдельной строкой.</small></div>';
+  return h;
+}
+
+function renderLog() {
+  var h = header('Журнал оплат'), list = S.paidRecent.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  if (!list.length) return h + '<div class="empty">За две недели оплат нет</div>';
+  h += '<div class="card">';
+  list.forEach(function (p) { h += paidRow(p, p.country === 'TR'); });
+  return h + '</div><div class="card pad"><small class="muted">Здесь оплаты за 14 дней. Отменить можно те, что отмечены в приложении. Остальное правится в таблице «учёт» или через чат «Движение денег».</small></div>';
+}
+
+function renderNav() {
+  var it = [['cal', 'Календарь', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+    ['inc', 'Поступления', '<path d="M4 19l5-6 4 3 7-9"/>'], ['plus'],
+    ['debt', 'Долги', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'],
+    ['log', 'Журнал', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>']];
+  document.getElementById('nav').innerHTML = it.map(function (x) {
+    if (x[0] === 'plus') return '<button aria-label="Добавить расход" onclick="sheetAdd()"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button>';
+    return '<button class="' + (TAB === x[0] ? 'on' : '') + '" onclick="TAB=\'' + x[0] + '\';render();scrollTo(0,0)"><svg viewBox="0 0 24 24">' + x[2] + '</svg>' + x[1] + '</button>';
+  }).join('');
+}
+
+// ───── нижние панели ─────
+function openSheet(html, onOk) {
+  var L = document.getElementById('layer');
+  L.innerHTML = '<div class="veil" onclick="if(event.target===this)closeSheet()"><div class="sheet">' + html + '</div></div>';
+  if (tg && tg.BackButton) { tg.BackButton.show(); tg.BackButton.onClick(closeSheet); }
+  var b = L.querySelector('[data-ok]');
+  if (b) b.onclick = function () {
+    var e = L.querySelector('.err'); e.textContent = '';
+    try { onOk(L); } catch (x) { e.textContent = x.message; }
+  };
+}
+function closeSheet() {
+  document.getElementById('layer').innerHTML = '';
+  if (tg && tg.BackButton) { tg.BackButton.hide(); tg.BackButton.offClick(closeSheet); }
+}
+function val(L, n) { var x = L.querySelector('[name=' + n + ']'); return x ? x.value : ''; }
+function numv(L, n) { var v = parseFloat(String(val(L, n)).replace(/\s/g, '').replace(',', '.')); return isFinite(v) ? v : 0; }
+function seg(name, a, b, on) {
+  return '<div class="seg" data-seg="' + name + '"><button type="button" class="' + (on === 'RU' ? 'on' : '') + '" onclick="segPick(this,\'RU\')">' + a + '</button>' +
+    '<button type="button" class="' + (on === 'TR' ? 'on' : '') + '" onclick="segPick(this,\'TR\')">' + b + '</button><input type="hidden" name="' + name + '" value="' + on + '"></div>';
+}
+function segPick(btn, v) {
+  var s = btn.parentNode; s.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); btn.classList.add('on');
+  s.querySelector('input').value = v;
+  var L = document.getElementById('layer'), r = L.querySelector('[data-rubwrap]');
+  if (r) r.style.display = v === 'TR' && r.dataset.rubwrap === 'opt' ? 'none' : '';
+}
+function fld(label, name, value, type) {
+  return '<div class="f"><label>' + label + '</label><input name="' + name + '" inputmode="decimal" type="' + (type || 'text') + '" value="' + esc(value) + '"></div>';
+}
+function money(n) { return String(Math.round(n * 100) / 100).replace('.', ','); }
+
+function sheetPay(id) {
+  var it = findItem(id);
+  if (!it || it.auto) return;
+  if (it.kind === 'transfer') return sheetTransfer(it);
+  var isUsd = it.cur === 'USD', tr = it.country === 'TR', h = '<h2>' + esc(it.title) + '</h2><p>' + short(it.date) + (it.sub ? ' · ' + esc(it.sub) : '') + '</p>';
+  if (it.kind === 'ff' && it.meta && it.meta.batch) {
+    h += '<div class="two">' + fld('Сумма счёта ФФ, ₽', 'invoice', money(it.meta.total || it.rub)) + fld('Оплачено сейчас, ₽', 'rub', money(it.rub)) + '</div>';
+  } else if (isUsd) {
+    h += '<div class="two">' + fld('Сумма, $', 'usd', money(it.usd)) + '<div data-rubwrap="opt" style="' + (tr ? 'display:none' : '') + '">' + fld('Списалось, ₽', 'rub', money(it.rub)) + '</div></div>';
+  } else h += fld('Сумма, ₽', 'rub', money(it.rub));
+  if (it.kind === 'factory' || it.kind === 'cargo' || it.kind === 'manual' || it.kind === 'ff') h += '<div class="f"><label>Откуда платили</label>' + seg('from', 'Россия', 'Турция', it.country === 'TR' ? 'TR' : 'RU') + '</div>';
+  h += fld('Дата оплаты', 'date', S.asOf, 'date') + '<div class="err"></div><button class="btn" data-ok>Оплачено</button>' +
+    '<div class="two"><button class="btn sec" onclick="sheetMove(\'' + esc(it.id) + '\')">Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button></div>';
+  openSheet(h, function (L) {
+    var q = { id: it.id, date: val(L, 'date') || S.asOf, from: val(L, 'from') || it.country };
+    if (it.kind === 'ff' && it.meta && it.meta.batch) { q.invoice = numv(L, 'invoice'); q.rub = numv(L, 'rub'); }
+    else if (isUsd) { q.usd = numv(L, 'usd'); q.rub = q.from === 'TR' ? 0 : numv(L, 'rub'); if (q.from === 'TR' && !q.usd) throw new Error('Укажите сумму'); }
+    else q.rub = numv(L, 'rub');
+    if (!q.rub && !q.usd) throw new Error('Укажите сумму');
+    PENDING[it.id] = 1; closeSheet(); render();
+    act('pay', q, 'Отмечено').then(function (j) {
+      // последний записанный ID оплаты этой строки — для «Отменить»
+      var p = S.paidRecent.filter(function (x) { return x.appId && x.appId.indexOf(it.id + '|') === 0; }).sort(function (a, b) { return a.appId < b.appId ? 1 : -1; })[0];
+      if (p) toast('Отмечено: ' + it.title, p.appId);
+    }).catch(function () {});
+  });
+}
+
+function sheetMove(id) {
+  var it = findItem(id);
+  openSheet('<h2>Перенести</h2><p>' + esc(it.title) + ' · сейчас ' + short(it.date) + '</p>' + fld('Новая дата', 'date', addD(it.date < S.asOf ? S.asOf : it.date, 7), 'date') +
+    '<div class="err"></div><button class="btn" data-ok>Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button>', function (L) {
+    var d = val(L, 'date');
+    if (!d) throw new Error('Укажите дату');
+    closeSheet(); act('move', { id: id, date: d, title: it.title }, 'Перенесено').catch(function () {});
+  });
+}
+
+function sheetUndo(appId, title) {
+  if (!appId) { toast('Эта оплата записана не из приложения — правится в таблице'); return; }
+  openSheet('<h2>Снять отметку?</h2><p>' + esc(title) + ' снова станет неоплаченным, запись в «Журнале оплат» удалится.</p><div class="err"></div>' +
+    '<button class="btn danger" data-ok>Снять отметку</button><button class="btn sec" onclick="closeSheet()">Оставить</button>', function () {
+    closeSheet(); act('undo', { appId: appId }, 'Отметка снята').catch(function () {});
+  });
+}
+
+function sheetRecount() {
+  openSheet('<h2>Пересчитал</h2><p>Сколько денег реально сейчас. Приложение сравнит с расчётом и покажет разницу.</p>' +
+    '<div class="two">' + fld('Россия, ₽ (все счета)', 'ru', '') + fld('Турция, $', 'tr', '') + '</div><div class="err"></div><button class="btn" data-ok>Сохранить</button>' +
+    '<button class="btn sec" onclick="closeSheet()">Отмена</button>', function (L) {
+    if (val(L, 'ru') === '' || val(L, 'tr') === '') throw new Error('Заполните обе суммы (0, если денег нет)');
+    var q = { ru: numv(L, 'ru'), tr: numv(L, 'tr') };
+    closeSheet(); act('recount', q).then(function (j) { if (j.msg && /Расхождение/.test(j.msg)) alertBox('Пересчёт сохранён', j.msg); }).catch(function () {});
+  });
+}
+
+function sheetTransfer(it) {
+  var u = it && it.usd ? it.usd : '';
+  openSheet('<h2>Перевод в Турцию</h2><p>Через «Золотую Корону»: спишется в России, придёт в Турции.' + (it && it.meta && it.meta.forDate ? ' Нужно к ' + short(it.meta.forDate) + '.' : '') + '</p>' +
+    '<div class="two">' + fld('Придёт, $', 'usd', u ? money(u) : '') + fld('Списалось, ₽', 'rub', u ? money(u * S.rate) : '') + '</div>' + fld('Дата', 'date', S.asOf, 'date') +
+    '<div class="err"></div><button class="btn" data-ok>Записать перевод</button><button class="btn sec" onclick="closeSheet()">Отмена</button>', function (L) {
+    var q = { usd: numv(L, 'usd'), rub: numv(L, 'rub'), date: val(L, 'date') };
+    if (!q.usd || !q.rub) throw new Error('Укажите $ и ₽');
+    closeSheet(); act('transfer', q).catch(function () {});
+  });
+  var L = document.getElementById('layer'), U = L.querySelector('[name=usd]'), R = L.querySelector('[name=rub]');
+  U.oninput = function () { var v = parseFloat(U.value.replace(',', '.')); if (isFinite(v)) R.value = money(v * S.rate); };
+}
+
+function sheetArrived(id, amount) {
+  openSheet('<h2>Пришло на счёт?</h2><p>' + rub(amount) + ' добавятся к деньгам в России с этой даты.</p>' + fld('Сумма, ₽', 'rub', money(amount)) + fld('Дата прихода', 'date', S.asOf, 'date') +
+    '<div class="err"></div><button class="btn" data-ok>Да, пришло</button><button class="btn sec" onclick="closeSheet()">Отмена</button>', function (L) {
+    var q = { id: id, rub: numv(L, 'rub'), date: val(L, 'date') || S.asOf };
+    closeSheet(); act('arrived', q, 'Учтено').catch(function () {});
+  });
+}
+
+function sheetAdd() {
+  openSheet('<h2>Новый расход</h2>' + '<div class="f"><label>Что</label><input name="what" placeholder="Например, упаковка"></div>' +
+    '<div class="two">' + fld('Сумма', 'amt', '') + '<div class="f"><label>Валюта</label>' + seg('cur', '₽', '$', 'RU') + '</div></div>' +
+    '<div class="f"><label>Откуда платить</label>' + seg('from', 'Россия', 'Турция', 'RU') + '</div>' + fld('Дата', 'date', S.asOf, 'date') +
+    '<div class="err"></div><button class="btn" data-ok>Добавить в календарь</button><button class="btn sec" onclick="closeSheet()">Отмена</button>', function (L) {
+    var what = val(L, 'what').trim(), a = numv(L, 'amt'), cur = val(L, 'cur');
+    if (!what || !a) throw new Error('Укажите, что это, и сумму');
+    var q = { what: what, rub: cur === 'RU' ? a : 0, usd: cur === 'TR' ? a : 0, from: val(L, 'from'), date: val(L, 'date') || S.asOf };
+    closeSheet(); act('expense', q, 'Добавлено').catch(function () {});
+  });
+}
+
+// «Могу ли заплатить?» — считается здесь же, по графику поступлений и платежей
+function sheetCanPay() {
+  openSheet('<h2>Могу ли заплатить?</h2><p>Проверю, не уйдут ли деньги в России в минус до следующих поступлений.</p>' +
+    '<div class="two">' + fld('Сумма', 'amt', '') + '<div class="f"><label>Валюта</label>' + seg('cur', '₽', '$', 'TR') + '</div></div>' +
+    fld('Когда', 'date', S.asOf, 'date') + '<div id="canres"></div><div class="err"></div><button class="btn" data-ok>Проверить</button><button class="btn sec" onclick="closeSheet()">Закрыть</button>', function (L) {
+    var a = numv(L, 'amt'), cur = val(L, 'cur'), d = val(L, 'date') || S.asOf;
+    if (!a) throw new Error('Укажите сумму');
+    var cost = cur === 'TR' ? a * S.rate : a, res = simulate(d, cost);
+    var safeTxt = res.safe > 0 ? 'Без нового минуса можно заплатить до ' + rub(res.safe) + (cur === 'TR' ? ' (≈ ' + usd(res.safe / S.rate) + ')' : '') + '.' : 'Свободных денег под эту дату нет.';
+    var later = res.baseShort ? ' Но ' + longd(res.baseShort.d) + ' по плану и так не хватает ' + rub(res.baseShort.short) + ' — этот платёж увеличит нехватку на ' + rub(cost) + '.' : '';
+    L.querySelector('#canres').innerHTML = res.ok
+      ? '<div class="res ok">Можно: до ' + (res.baseShort ? longd(res.baseShort.d) : 'конца плана') + ' денег хватает.' + later + '</div>'
+      : '<div class="res no">Не хватит: ' + longd(res.newShort.d) + ' не хватит ' + rub(res.newShort.short) + '. ' + safeTxt + '</div>';
+  });
+}
+function runway(extra) {
+  var ev = S.timeline.map(function (e) { return { d: e[0], v: e[1], o: e[1] < 0 ? 0 : 1 }; });
+  if (extra) ev.push({ d: extra.d, v: -extra.v, o: 0 });
+  ev.sort(function (x, y) { return x.d < y.d ? -1 : (x.d > y.d ? 1 : x.o - y.o); });
+  var bal = S.ru.onAccounts, first = null, bals = [];
+  ev.forEach(function (e) { bal += e.v; bals.push({ d: e.d, b: bal }); if (bal < -0.5 && !first) first = { d: e.d, short: -bal }; });
+  return { first: first, bals: bals };
+}
+// Можно ли заплатить cost ₽ в дату date: не появится ли минус раньше, чем он есть в плане сейчас
+function simulate(date, cost) {
+  var d0 = date < S.asOf ? S.asOf : date, base = runway(null), withPay = runway({ d: d0, v: cost });
+  var limit = base.first ? base.first.d : '9999';
+  // сколько можно без нового минуса: самый низкий остаток с даты платежа до первого минуса в плане
+  var safe = Infinity;
+  base.bals.forEach(function (x) { if (x.d >= d0 && x.d < limit && x.b < safe) safe = x.b; });
+  if (safe === Infinity) safe = d0 < limit ? S.ru.onAccounts : 0;
+  var early = withPay.first && (!base.first || withPay.first.d < base.first.d);
+  return { ok: !early, newShort: early ? withPay.first : null, baseShort: base.first, safe: Math.max(0, Math.floor(safe / 1000) * 1000) };
+}
+
+function alertBox(title, text) {
+  openSheet('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="err"></div><button class="btn" data-ok>Понятно</button>', function () { closeSheet(); });
+}
+
+var toastTimer = null;
+function toast(msg, undoId) {
+  var old = document.querySelector('.toast'); if (old) old.remove();
+  var t = document.createElement('div'); t.className = 'toast';
+  t.innerHTML = '<span>' + esc(msg) + '</span>' + (undoId ? '<button>Отменить</button>' : '');
+  document.body.appendChild(t);
+  if (undoId) t.querySelector('button').onclick = function () { t.remove(); act('undo', { appId: undoId }, 'Отменено').catch(function () {}); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.remove(); }, undoId ? 6000 : 3000);
+}
+
+// ───── запуск ─────
+(function start() {
+  if (tg) { tg.ready(); tg.expand(); tg.onEvent && tg.onEvent('themeChanged', function () { theme(); render(); }); }
+  theme();
+  if (!DEMO && (!tg || !tg.initData)) {
+    document.getElementById('app').innerHTML = '<div class="empty"><b>Откройте приложение через бота в Telegram</b><br><br>Кнопка «Деньги» внизу чата с ботом.</div>';
+    return;
+  }
+  try { var c = localStorage.getItem('dg_state'); if (c) { S = JSON.parse(c); render(); } } catch (e) {}
+  load(!!S);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(true); });
+})();
+</script>
+</body>
+</html>
