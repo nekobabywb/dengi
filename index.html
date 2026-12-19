@@ -90,6 +90,8 @@ html.dark .toast{background:#EEF1EF;color:#121513}
 .res{border-radius:16px;padding:12px 14px;font-weight:700;font-size:14px}.res.ok{background:var(--okSoft);color:var(--okText)}.res.no{background:var(--badSoft);color:var(--bad)}
 .split{display:flex;flex-direction:column;gap:6px;background:var(--bg);border-radius:14px;padding:10px 12px;font-size:13px}
 .split div{display:flex;justify-content:space-between;gap:10px}.split span{color:var(--muted)}
+.ship{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--line);border-radius:18px;padding:12px}
+.shiphd b{font-size:14px;font-weight:800}
 .top{display:flex;align-items:center;justify-content:space-between}
 .top small{font-size:13px;color:var(--muted);font-weight:600;display:block}.top b{font-size:20px;font-weight:800}
 .rf{width:40px;height:40px;border-radius:14px;background:var(--card);border:0;display:grid;place-items:center;cursor:pointer}
@@ -439,30 +441,42 @@ function sheetPay(id) {
   });
   if (ffEst && (it.meta.batches || []).length > 1) {
     var L0 = document.getElementById('layer'), I = L0.querySelector('[name=invoice]'), base = it.meta.total || 1;
+    var shipsF = it.meta.shipments && it.meta.shipments.length > 1 ? it.meta.shipments : [{ batches: it.meta.batches }];
     var upd = function () {
       var tot = numv(L0, 'invoice');
-      L0.querySelector('#ffsplit').innerHTML = it.meta.batches.map(function (b) {
-        return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + rub(tot * b.rub / base) + '</b></div>';
+      L0.querySelector('#ffsplit').innerHTML = shipsF.map(function (sh) {
+        return (sh.arrival ? '<div><b>' + (sh.delivery === 'Авиа' ? 'Авиа' : 'Авто') + ', пришло ' + short(sh.arrival) + '</b><span></span></div>' : '') +
+          sh.batches.map(function (b) {
+            return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + rub(tot * b.rub / base) + '</b></div>';
+          }).join('');
       }).join('');
     };
     I.oninput = upd; upd();
   }
 }
 
-// Карго за привоз целиком: общий счёт в $, сколько списалось в ₽, курьер до ФФ один раз; разбивка по моделям
+// Карго за привоз целиком: счёт в $ (по каждому привозу, если их несколько — один курьер), сколько списалось в ₽,
+// курьер до ФФ один раз; разбивка по привозам и моделям
 function sheetCargo(it) {
-  var m = it.meta, bs = m.batches, W = bs.reduce(function (s2, b) { return s2 + (b.usd || 0); }, 0) || 1;
-  var cargoRub = bs.reduce(function (s2, b) { return s2 + (b.rub || 0); }, 0);
-  var h = '<h2>' + esc(it.title) + '</h2><p>Привоз ' + short(it.date) + ' · ' + m.delivery.toLowerCase() + ' · одним платежом за все модели</p>' +
-    '<div class="two">' + fld('Карго, $ (весь счёт)', 'usd', money(it.usd)) + '<div data-rubwrap="opt">' + fld('Списалось, ₽', 'rub', money(cargoRub)) + '</div></div>' +
-    fld('Курьер до ФФ, ₽ (один раз за привоз)', 'courier', money(m.courier || 0)) +
-    (bs.length > 1 ? '<div class="f"><label>По моделям (доля по весу)</label><div class="split" id="cgsplit"></div></div>' : '') +
+  var m = it.meta, ships = m.shipments && m.shipments.length ? m.shipments : [{ delivery: m.delivery, arrival: m.arrival || it.date, usd: it.usd, batches: m.batches }];
+  var multi = ships.length > 1, cargoRub = m.batches.reduce(function (s2, b) { return s2 + (b.rub || 0); }, 0);
+  var shipName = function (sh) { return (sh.delivery === 'Авиа' ? 'Авиа' : 'Авто') + ', пришло ' + short(sh.arrival); };
+  var h = '<h2>' + esc(it.title) + '</h2><p>' + (multi ? 'Разные привозы, оплата одна и курьер один' : 'Привоз ' + short(it.date) + ' · ' + m.delivery.toLowerCase() + ' · одним платежом за все модели') + '</p>';
+  ships.forEach(function (sh, si) {
+    h += '<div class="ship"><div class="shiphd"><b>' + (multi ? 'Привоз ' + (si + 1) + ': ' : '') + esc(shipName(sh)) + '</b></div>' +
+      fld(multi ? 'Карго за этот привоз, $' : 'Карго, $ (весь счёт)', 'usd' + si, money(sh.usd)) +
+      (sh.batches.length > 1 || multi ? '<div class="split" id="cgsplit' + si + '"></div>' : '') + '</div>';
+  });
+  h += '<div data-rubwrap="opt">' + fld(multi ? 'Списалось всего, ₽' : 'Списалось, ₽', 'rub', money(cargoRub)) + '</div>' +
+    fld('Курьер до ФФ, ₽ (один раз)', 'courier', money(m.courier || 0)) +
     '<div class="res ok" id="cgtotal"></div>' +
     '<div class="f"><label>Откуда платили карго</label>' + seg('from', 'Россия', 'Турция', it.country === 'TR' ? 'TR' : 'RU') + '</div>' +
     fld('Дата оплаты', 'date', S.asOf, 'date') + '<div class="err"></div><button class="btn" data-ok>Оплачено</button>' +
     '<div class="two"><button class="btn sec" onclick="sheetMove(\'' + esc(it.id) + '\')">Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button></div>';
+  var parts = function (L) { return ships.map(function (sh, si) { return numv(L, 'usd' + si); }); };
   openSheet(h, function (L) {
-    var q = { id: it.id, date: val(L, 'date') || S.asOf, from: val(L, 'from') || 'RU', usd: numv(L, 'usd'), courier: numv(L, 'courier') };
+    var up = parts(L), u = up.reduce(function (x, y) { return x + y; }, 0);
+    var q = { id: it.id, date: val(L, 'date') || S.asOf, from: val(L, 'from') || 'RU', usd: u, usdParts: up, courier: numv(L, 'courier') };
     q.rub = q.from === 'TR' ? 0 : numv(L, 'rub');
     if (!q.usd && !q.rub) throw new Error('Укажите сумму карго');
     PENDING[it.id] = 1; closeSheet(); render();
@@ -471,18 +485,25 @@ function sheetCargo(it) {
       if (p) toast('Отмечено: ' + it.title, p.appId);
     }).catch(function () {});
   });
-  var L = document.getElementById('layer'), U = L.querySelector('[name=usd]'), R = L.querySelector('[name=rub]'), C = L.querySelector('[name=courier]');
+  var L = document.getElementById('layer'), R = L.querySelector('[name=rub]'), C = L.querySelector('[name=courier]');
   var upd = function () {
-    var u = numv(L, 'usd'), r = numv(L, 'rub'), c = numv(L, 'courier'), tr = val(L, 'from') === 'TR';
-    var sp = L.querySelector('#cgsplit');
-    if (sp) sp.innerHTML = bs.map(function (b) {
-      var w = (b.usd || 0) / W;
-      return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + usd(u * w) + (tr ? '' : ' · ' + rub(r * w)) + '</b></div>';
-    }).join('');
-    L.querySelector('#cgtotal').innerHTML = tr ? 'Итого: ' + usd(u) + ' в Турции + курьер ' + rub(c) + ' в России'
-      : 'Итого за привоз: ' + rub(r + c) + ' <span style="font-weight:600">(' + usd(u) + ' + курьер ' + rub(c) + ')</span>';
+    var up = parts(L), u = up.reduce(function (x, y) { return x + y; }, 0), r = numv(L, 'rub'), c = numv(L, 'courier'), tr = val(L, 'from') === 'TR';
+    ships.forEach(function (sh, si) {
+      var sp = L.querySelector('#cgsplit' + si); if (!sp) return;
+      var W = sh.batches.reduce(function (s2, b) { return s2 + (b.usd || 0); }, 0) || 1;
+      sp.innerHTML = sh.batches.map(function (b) {
+        var bu = up[si] * (b.usd || 0) / W, br = u > 0 ? r * bu / u : 0;
+        return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + usd(bu) + (tr ? '' : ' · ' + rub(br)) + '</b></div>';
+      }).join('');
+    });
+    L.querySelector('#cgtotal').innerHTML = (tr ? 'Итого: ' + usd(u) + ' в Турции + курьер ' + rub(c) + ' в России'
+      : 'Итого: ' + rub(r + c) + ' <span style="font-weight:600">(' + usd(u) + ' + курьер ' + rub(c) + ')</span>') +
+      (multi ? '<br><span style="font-weight:600">' + ships.map(function (sh, si) { return shipName(sh) + ' — ' + usd(up[si]); }).join(' · ') + '</span>' : '');
   };
-  U.oninput = function () { var v = parseFloat(U.value.replace(/\s/g, '').replace(',', '.')); if (isFinite(v)) R.value = money(v * S.rate); upd(); };
+  ships.forEach(function (sh, si) {
+    var U = L.querySelector('[name=usd' + si + ']');
+    U.oninput = function () { var u = parts(L).reduce(function (x, y) { return x + y; }, 0); R.value = money(u * S.rate); upd(); };
+  });
   R.oninput = upd; C.oninput = upd;
   L.querySelectorAll('[data-seg=from] button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(upd, 0); }); });
   upd();
