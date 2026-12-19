@@ -88,6 +88,8 @@ html.dark .toast{background:#EEF1EF;color:#121513}
 .toast button{margin-left:auto;border:0;background:none;color:var(--peach);font-weight:800;font-size:14px}
 .empty{padding:40px 20px;text-align:center;color:var(--muted)}
 .res{border-radius:16px;padding:12px 14px;font-weight:700;font-size:14px}.res.ok{background:var(--okSoft);color:var(--okText)}.res.no{background:var(--badSoft);color:var(--bad)}
+.split{display:flex;flex-direction:column;gap:6px;background:var(--bg);border-radius:14px;padding:10px 12px;font-size:13px}
+.split div{display:flex;justify-content:space-between;gap:10px}.split span{color:var(--muted)}
 .top{display:flex;align-items:center;justify-content:space-between}
 .top small{font-size:13px;color:var(--muted);font-weight:600;display:block}.top b{font-size:20px;font-weight:800}
 .rf{width:40px;height:40px;border-radius:14px;background:var(--card);border:0;display:grid;place-items:center;cursor:pointer}
@@ -197,6 +199,7 @@ function paidKind(title) {
 // ───── экран ─────
 function render() {
   if (!S) return;
+  PAID = {};
   var h = '';
   if (TAB === 'cal') h = renderCal();
   else if (TAB === 'inc') h = renderIncomes();
@@ -255,7 +258,7 @@ function renderCal() {
     }
     h += '<div class="hrow"><b>' + (i === 0 ? 'Сейчас – ' + short(b.to) : short(b.from) + ' – ' + short(b.to)) + '</b><span class="num">' + (i === 0 ? 'на счетах ' : 'будет ') + rub(b.start) + '</span></div>';
     h += '<div class="card">';
-    (b.paid || []).forEach(function (p) { h += paidRow(p); });
+    groupPaid(b.paid || []).forEach(function (p) { h += paidRow(p); });
     b.items.forEach(function (it) { h += itemRow(it); });
     if (!b.items.length && !(b.paid || []).length) h += '<div class="row" style="cursor:default"><div class="t"><small>Платежей нет</small></div></div>';
     h += b.remain < 0 ? '<div class="foot neg"><span>Не хватает до выплаты</span><span class="num">−' + rub(-b.remain) + '</span></div>'
@@ -265,7 +268,7 @@ function renderCal() {
   if (S.blocks.length > SHOW) h += '<button class="more" onclick="SHOW+=4;render()">Показать дальше</button>';
   // Турция
   h += '<div class="hrow" id="turkey"><b>Турция</b><span class="num">на руках ' + usd(t.onHand) + '</span></div><div class="card">';
-  S.paidRecent.filter(function (p) { return p.country === 'TR' && !p.transfer; }).forEach(function (p) { h += paidRow(p, true); });
+  groupPaid(S.paidRecent.filter(function (p) { return p.country === 'TR' && !p.transfer; })).forEach(function (p) { h += paidRow(p, true); });
   var shown = 0;
   t.rows.forEach(function (row) {
     if (shown >= 9) return;
@@ -294,9 +297,27 @@ function itemRow(it, tr) {
     '<div class="amt num">' + amt + '</div>' + ck + '</button>';
 }
 
+// Одна оплата в приложении может дать несколько строк в «Журнале оплат» (карго: по строке на модель + курьер).
+// Показываем их одной строкой с общей суммой; разбивка — в окне «Снять отметку».
+function groupPaid(list) {
+  var out = [], by = {};
+  list.forEach(function (p) {
+    var k = p.appId ? p.appId + '|' + p.country : null;
+    if (k && by[k]) { var g = by[k]; g.rub += p.rub || 0; g.usd += p.usd || 0; g.parts.push(p); return; }
+    var g2 = Object.assign({}, p, { rub: p.rub || 0, usd: p.usd || 0, parts: [p] });
+    if (k) by[k] = g2;
+    out.push(g2);
+  });
+  out.forEach(function (g) {
+    if (g.parts.length > 1) g.what = g.parts.map(function (x) { return x.what; }).filter(function (x) { return x; }).join(', ');
+  });
+  return out;
+}
+var PAID = {};
 function paidRow(p, tr) {
   var amt = tr || (p.usd && p.country === 'TR') ? usd(p.usd) : rub(p.rub || p.usd * S.rate);
-  return '<button class="row paid" onclick="sheetUndo(\'' + esc(p.appId || '') + '\',\'' + esc(p.title) + '\')">' + icon(paidKind(p.title)) +
+  var key = 'p' + Object.keys(PAID).length; PAID[key] = p;
+  return '<button class="row paid" onclick="sheetUndo(\'' + key + '\')">' + icon(paidKind(p.title)) +
     '<div class="t"><b>' + esc(p.title) + '</b><small>' + short(p.date) + ' · оплачено' + (p.what ? ' · ' + esc(p.what) : '') + '</small></div><div class="amt num">' + amt + '</div><span class="ck on"></span></button>';
 }
 
@@ -340,7 +361,7 @@ function renderLog() {
   var h = header('Журнал оплат'), list = S.paidRecent.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   if (!list.length) return h + '<div class="empty">За две недели оплат нет</div>';
   h += '<div class="card">';
-  list.forEach(function (p) { h += paidRow(p, p.country === 'TR'); });
+  groupPaid(list).forEach(function (p) { h += paidRow(p, p.country === 'TR'); });
   return h + '</div><div class="card pad"><small class="muted">Здесь оплаты за 14 дней. Отменить можно те, что отмечены в приложении. Остальное правится в таблице «учёт» или через чат «Движение денег».</small></div>';
 }
 
@@ -391,9 +412,12 @@ function sheetPay(id) {
   var it = findItem(id);
   if (!it || it.auto) return;
   if (it.kind === 'transfer') return sheetTransfer(it);
+  if (it.kind === 'cargo' && it.meta && it.meta.batches) return sheetCargo(it);
   var isUsd = it.cur === 'USD', tr = it.country === 'TR', h = '<h2>' + esc(it.title) + '</h2><p>' + short(it.date) + (it.sub ? ' · ' + esc(it.sub) : '') + '</p>';
-  if (it.kind === 'ff' && it.meta && it.meta.batch) {
+  var ffEst = it.kind === 'ff' && it.meta && (it.meta.batches || it.meta.batch);
+  if (ffEst) {
     h += '<div class="two">' + fld('Сумма счёта ФФ, ₽', 'invoice', money(it.meta.total || it.rub)) + fld('Оплачено сейчас, ₽', 'rub', money(it.rub)) + '</div>';
+    if ((it.meta.batches || []).length > 1) h += '<div class="f"><label>По моделям (оценка, по доле в счёте)</label><div class="split" id="ffsplit"></div></div>';
   } else if (isUsd) {
     h += '<div class="two">' + fld('Сумма, $', 'usd', money(it.usd)) + '<div data-rubwrap="opt" style="' + (tr ? 'display:none' : '') + '">' + fld('Списалось, ₽', 'rub', money(it.rub)) + '</div></div>';
   } else h += fld('Сумма, ₽', 'rub', money(it.rub));
@@ -402,7 +426,7 @@ function sheetPay(id) {
     '<div class="two"><button class="btn sec" onclick="sheetMove(\'' + esc(it.id) + '\')">Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button></div>';
   openSheet(h, function (L) {
     var q = { id: it.id, date: val(L, 'date') || S.asOf, from: val(L, 'from') || it.country };
-    if (it.kind === 'ff' && it.meta && it.meta.batch) { q.invoice = numv(L, 'invoice'); q.rub = numv(L, 'rub'); }
+    if (ffEst) { q.invoice = numv(L, 'invoice'); q.rub = numv(L, 'rub'); }
     else if (isUsd) { q.usd = numv(L, 'usd'); q.rub = q.from === 'TR' ? 0 : numv(L, 'rub'); if (q.from === 'TR' && !q.usd) throw new Error('Укажите сумму'); }
     else q.rub = numv(L, 'rub');
     if (!q.rub && !q.usd) throw new Error('Укажите сумму');
@@ -413,6 +437,55 @@ function sheetPay(id) {
       if (p) toast('Отмечено: ' + it.title, p.appId);
     }).catch(function () {});
   });
+  if (ffEst && (it.meta.batches || []).length > 1) {
+    var L0 = document.getElementById('layer'), I = L0.querySelector('[name=invoice]'), base = it.meta.total || 1;
+    var upd = function () {
+      var tot = numv(L0, 'invoice');
+      L0.querySelector('#ffsplit').innerHTML = it.meta.batches.map(function (b) {
+        return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + rub(tot * b.rub / base) + '</b></div>';
+      }).join('');
+    };
+    I.oninput = upd; upd();
+  }
+}
+
+// Карго за привоз целиком: общий счёт в $, сколько списалось в ₽, курьер до ФФ один раз; разбивка по моделям
+function sheetCargo(it) {
+  var m = it.meta, bs = m.batches, W = bs.reduce(function (s2, b) { return s2 + (b.usd || 0); }, 0) || 1;
+  var cargoRub = bs.reduce(function (s2, b) { return s2 + (b.rub || 0); }, 0);
+  var h = '<h2>' + esc(it.title) + '</h2><p>Привоз ' + short(it.date) + ' · ' + m.delivery.toLowerCase() + ' · одним платежом за все модели</p>' +
+    '<div class="two">' + fld('Карго, $ (весь счёт)', 'usd', money(it.usd)) + '<div data-rubwrap="opt">' + fld('Списалось, ₽', 'rub', money(cargoRub)) + '</div></div>' +
+    fld('Курьер до ФФ, ₽ (один раз за привоз)', 'courier', money(m.courier || 0)) +
+    (bs.length > 1 ? '<div class="f"><label>По моделям (доля по весу)</label><div class="split" id="cgsplit"></div></div>' : '') +
+    '<div class="res ok" id="cgtotal"></div>' +
+    '<div class="f"><label>Откуда платили карго</label>' + seg('from', 'Россия', 'Турция', it.country === 'TR' ? 'TR' : 'RU') + '</div>' +
+    fld('Дата оплаты', 'date', S.asOf, 'date') + '<div class="err"></div><button class="btn" data-ok>Оплачено</button>' +
+    '<div class="two"><button class="btn sec" onclick="sheetMove(\'' + esc(it.id) + '\')">Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button></div>';
+  openSheet(h, function (L) {
+    var q = { id: it.id, date: val(L, 'date') || S.asOf, from: val(L, 'from') || 'RU', usd: numv(L, 'usd'), courier: numv(L, 'courier') };
+    q.rub = q.from === 'TR' ? 0 : numv(L, 'rub');
+    if (!q.usd && !q.rub) throw new Error('Укажите сумму карго');
+    PENDING[it.id] = 1; closeSheet(); render();
+    act('pay', q, 'Отмечено').then(function () {
+      var p = S.paidRecent.filter(function (x) { return x.appId && x.appId.indexOf(it.id + '|') === 0; }).sort(function (a, b) { return a.appId < b.appId ? 1 : -1; })[0];
+      if (p) toast('Отмечено: ' + it.title, p.appId);
+    }).catch(function () {});
+  });
+  var L = document.getElementById('layer'), U = L.querySelector('[name=usd]'), R = L.querySelector('[name=rub]'), C = L.querySelector('[name=courier]');
+  var upd = function () {
+    var u = numv(L, 'usd'), r = numv(L, 'rub'), c = numv(L, 'courier'), tr = val(L, 'from') === 'TR';
+    var sp = L.querySelector('#cgsplit');
+    if (sp) sp.innerHTML = bs.map(function (b) {
+      var w = (b.usd || 0) / W;
+      return '<div><span>' + esc(b.model) + ' · ' + esc(b.batch) + (b.pcs ? ' · ' + b.pcs + ' шт' : '') + '</span><b class="num">' + usd(u * w) + (tr ? '' : ' · ' + rub(r * w)) + '</b></div>';
+    }).join('');
+    L.querySelector('#cgtotal').innerHTML = tr ? 'Итого: ' + usd(u) + ' в Турции + курьер ' + rub(c) + ' в России'
+      : 'Итого за привоз: ' + rub(r + c) + ' <span style="font-weight:600">(' + usd(u) + ' + курьер ' + rub(c) + ')</span>';
+  };
+  U.oninput = function () { var v = parseFloat(U.value.replace(/\s/g, '').replace(',', '.')); if (isFinite(v)) R.value = money(v * S.rate); upd(); };
+  R.oninput = upd; C.oninput = upd;
+  L.querySelectorAll('[data-seg=from] button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(upd, 0); }); });
+  upd();
 }
 
 function sheetMove(id) {
@@ -425,9 +498,14 @@ function sheetMove(id) {
   });
 }
 
-function sheetUndo(appId, title) {
+function sheetUndo(key) {
+  var p = PAID[key] || {}, appId = p.appId, title = p.title || '';
+  var parts = (p.parts || []).length > 1 ? '<div class="split">' + p.parts.map(function (x) {
+    return '<div><span>' + esc(x.what || x.title) + '</span><b class="num">' + (x.country === 'TR' && x.usd ? usd(x.usd) : rub(x.rub || x.usd * S.rate)) + '</b></div>';
+  }).join('') + '</div>' : '';
   if (!appId) { toast('Эта оплата записана не из приложения — правится в таблице'); return; }
-  openSheet('<h2>Снять отметку?</h2><p>' + esc(title) + ' снова станет неоплаченным, запись в «Журнале оплат» удалится.</p><div class="err"></div>' +
+  openSheet('<h2>Снять отметку?</h2><p>' + esc(title) + ' снова станет неоплаченным, ' + ((p.parts || []).length > 1 ? 'записи' : 'запись') +
+    ' в «Журнале оплат» удалится.</p>' + parts + '<div class="err"></div>' +
     '<button class="btn danger" data-ok>Снять отметку</button><button class="btn sec" onclick="closeSheet()">Оставить</button>', function () {
     closeSheet(); act('undo', { appId: appId }, 'Отметка снята').catch(function () {});
   });
