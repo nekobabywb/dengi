@@ -92,6 +92,7 @@ html.dark .toast{background:#EEF1EF;color:#121513}
 .split div{display:flex;justify-content:space-between;gap:10px}.split span{color:var(--muted)}
 .ship{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--line);border-radius:18px;padding:12px}
 .shiphd b{font-size:14px;font-weight:800}
+.pick{cursor:pointer}.pick b{color:var(--brand)}html.dark .pick b{color:#7FD1AE}
 .top{display:flex;align-items:center;justify-content:space-between}
 .top small{font-size:13px;color:var(--muted);font-weight:600;display:block}.top b{font-size:20px;font-weight:800}
 .rf{width:40px;height:40px;border-radius:14px;background:var(--card);border:0;display:grid;place-items:center;cursor:pointer}
@@ -351,9 +352,15 @@ function renderDebts() {
     var xs = it.filter(function (x) { return x.kind === g[0]; }).sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
     if (!xs.length) return;
     var sum = xs.reduce(function (s, x) { return s + (g[2] === 'USD' ? x.usd : x.rub); }, 0);
-    h += '<div class="hrow"><b>' + g[1] + '</b><span class="num">' + (g[2] === 'USD' ? usd(sum) + ' · ≈ ' + rub(sum * S.rate) : rub(sum)) + '</span></div><div class="card">';
+    if (g[0] === 'factory' && S.fab) sum = S.fab.total;
+    h += '<div class="hrow"><b>' + g[1] + (g[0] === 'factory' && S.fab ? ', долг' : '') + '</b><span class="num">' + (g[2] === 'USD' ? usd(sum) + ' · ≈ ' + rub(sum * S.rate) : rub(sum)) + '</span></div><div class="card">';
     xs.forEach(function (x) { h += itemRow(x); });
     h += '</div>';
+    if (g[0] === 'factory' && S.fab && S.fab.rows.length) {
+      h += '<div class="hrow"><b style="font-size:14px">По срокам договора</b><span>для сверки</span></div><div class="card">' + S.fab.rows.map(function (r) {
+        return '<div class="row" style="cursor:default">' + icon('factory') + '<div class="t"><b>' + esc(r.title) + (r.due < S.asOf ? '<span class="tag bad">срок прошёл</span>' : '') + '</b><small>до ' + short(r.due) + ' · ' + esc(r.sub) + '</small></div><div class="amt num">' + usd(r.usd) + '</div><span class="ck none"></span></div>';
+      }).join('') + '</div>';
+    }
   });
   h += '<div class="card pad"><small class="muted">Налоги и взносы (отсрочка до августа 2027) и доля Арсена (май и октябрь 2027) дальше горизонта календаря — добавлю их сюда отдельной строкой.</small></div>';
   return h;
@@ -421,7 +428,9 @@ function sheetPay(id) {
     h += '<div class="two">' + fld('Сумма счёта ФФ, ₽', 'invoice', money(it.meta.total || it.rub)) + fld('Оплачено сейчас, ₽', 'rub', money(it.rub)) + '</div>';
     if ((it.meta.batches || []).length > 1) h += '<div class="f"><label>По моделям (оценка, по доле в счёте)</label><div class="split" id="ffsplit"></div></div>';
   } else if (isUsd) {
+    if (it.meta && it.meta.monthly) h += '<p>Заплатите раньше — платёж в конце месяца станет меньше на эту сумму.</p>';
     h += '<div class="two">' + fld('Сумма, $', 'usd', money(it.usd)) + '<div data-rubwrap="opt" style="' + (tr ? 'display:none' : '') + '">' + fld('Списалось, ₽', 'rub', money(it.rub)) + '</div></div>';
+    if (it.meta && it.meta.monthly) h += fabInfo(it);
   } else h += fld('Сумма, ₽', 'rub', money(it.rub));
   if (it.kind === 'factory' || it.kind === 'cargo' || it.kind === 'manual' || it.kind === 'ff') h += '<div class="f"><label>Откуда платили</label>' + seg('from', 'Россия', 'Турция', it.country === 'TR' ? 'TR' : 'RU') + '</div>';
   h += fld('Дата оплаты', 'date', S.asOf, 'date') + '<div class="err"></div><button class="btn" data-ok>Оплачено</button>' +
@@ -439,6 +448,10 @@ function sheetPay(id) {
       if (p) toast('Отмечено: ' + it.title, p.appId);
     }).catch(function () {});
   });
+  if (isUsd && !ffEst) {
+    var Lu = document.getElementById('layer'), Uu = Lu.querySelector('[name=usd]'), Ru = Lu.querySelector('[name=rub]');
+    if (Uu && Ru) Uu.addEventListener('input', function () { var v = parseFloat(Uu.value.replace(/\s/g, '').replace(',', '.')); if (isFinite(v)) Ru.value = money(v * S.rate); });
+  }
   if (ffEst && (it.meta.batches || []).length > 1) {
     var L0 = document.getElementById('layer'), I = L0.querySelector('[name=invoice]'), base = it.meta.total || 1;
     var shipsF = it.meta.shipments && it.meta.shipments.length > 1 ? it.meta.shipments : [{ batches: it.meta.batches }];
@@ -507,6 +520,24 @@ function sheetCargo(it) {
   R.oninput = upd; C.oninput = upd;
   L.querySelectorAll('[data-seg=from] button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(upd, 0); }); });
   upd();
+}
+
+// Фабрика раз в месяц: когда и сколько можно заплатить раньше (кратно 250 $), долг и сроки по договору
+function fabInfo(it) {
+  var m = it.meta, h = '<div class="f"><label>Можно заплатить раньше (кратно 250 $) — нажмите, чтобы подставить</label><div class="split">';
+  h += m.early && m.early.length ? m.early.map(function (e) {
+    return '<div class="pick" onclick="fabPick(\'' + e.date + '\',' + e.usd + ')"><span>' + (e.date <= S.asOf ? 'сегодня' : 'с ' + short(e.date)) + '</span><b class="num">до ' + usd(e.usd) + '</b></div>';
+  }).join('') : '<div><span>до конца месяца свободных денег нет</span><b></b></div>';
+  h += '</div></div><div class="split"><div><span>Долг фабрике</span><b class="num">' + usd(m.debt) + '</b></div>' +
+    (m.due > 0 ? '<div><span>По срокам договора к ' + short(it.date) + '</span><b class="num">' + usd(m.due) + '</b></div>' : '') +
+    (m.behind > 0 ? '<div><span style="color:var(--bad)">Не хватает до сроков</span><b class="num" style="color:var(--bad)">' + usd(m.behind) + '</b></div>' : '') + '</div>';
+  return h;
+}
+function fabPick(d, u) {
+  var L = document.getElementById('layer'), U = L.querySelector('[name=usd]'), R = L.querySelector('[name=rub]'), D = L.querySelector('[name=date]');
+  if (U) U.value = money(u);
+  if (R) R.value = money(u * S.rate);
+  if (D) D.value = d < S.asOf ? S.asOf : d;
 }
 
 function sheetMove(id) {

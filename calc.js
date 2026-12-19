@@ -494,6 +494,69 @@ function dgIncomes(src, p, ed) {
 
 // ───────── сборка ─────────
 
+// ───────── фабрика: оплата раз в месяц ─────────
+// Владелец платит фабрике один раз в конце месяца, сколько может, суммами кратно 500 $ (19.12.2026).
+// Дата — предпоследний день месяца; сумма — максимум, при котором деньги в России дальше по плану не уходят в минус
+// (запас 0), но не больше долга. Старый долг и партии — в общем платеже (в таблице оплата идёт по FIFO).
+// В окне оплаты — когда и сколько можно заплатить раньше, кратно 250 $ (тогда платёж в конце месяца меньше).
+function dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed) {
+  var rate = p.rate, debt = 0, flow = {}, out = [];
+  fabDue.forEach(function (it) { debt += it.usd; });
+  debt = dgR2(debt);
+  var add = function (d, exp, inc) { var f = flow[d] || (flow[d] = { e: 0, i: 0 }); f.e += exp; f.i += inc; };
+  ruItems.forEach(function (it) { add(it.date < today ? today : it.date, it.rub, 0); });
+  events.forEach(function (e) { add(e.date, 0, e.inc.rub); });
+  // Самый низкий остаток на [a, b]: в один день сначала расходы, потом поступления
+  var minBal = function (a, b) {
+    var ds = Object.keys(flow).sort(), bal = ru, m = Infinity, started = false;
+    for (var i = 0; i < ds.length; i++) {
+      var d = ds[i];
+      if (d > b) break;
+      if (d >= a) {
+        if (!started) { started = true; m = Math.min(m, bal); }
+        m = Math.min(m, bal - flow[d].e);
+      }
+      bal += flow[d].i - flow[d].e;
+    }
+    if (!started) m = Math.min(m, bal);
+    return m;
+  };
+  var dueList = fabDue.map(function (it) { return { date: it.planDate || it.date, usd: it.usd }; });
+  var debtLeft = debt, planned = 0, m0 = dgMonthStart(today);
+  for (var k = 0; k < 6 && debtLeft >= 0.5; k++) {
+    var ms = dgAddMonths(m0, k), ym = ms.slice(0, 7), id = 'fab:month:' + ym, pay = dgAdd(dgMonthEnd(ms), -1);
+    if (ed.move[id]) pay = ed.move[id];
+    if (pay < today) continue;
+    if (pay > p.horizon) break;
+    var cap = minBal(pay, p.horizon), room = Math.max(0, Math.min(cap / rate, debtLeft));
+    var maxUsd = Math.floor(room / 500) * 500;
+    if (!maxUsd && debtLeft < 500 && room >= debtLeft - 0.5) maxUsd = dgR2(debtLeft);
+    var amt = maxUsd, due = 0;
+    dueList.forEach(function (d) { if (d.date <= pay) due += d.usd; });
+    var needByDue = Math.max(0, dgR2(due - planned)), behind = Math.max(0, dgR2(needByDue - amt));
+    // Раньше в этом месяце: в какие дни и сколько можно (кратно 250 $), не уходя в минус до конца месяца
+    var early = [], from = ms < today ? today : ms, cands = [from], last = 0;
+    Object.keys(flow).sort().forEach(function (d) { if (d > from && d < pay && flow[d].i > 0) cands.push(d); });
+    cands.forEach(function (d) {
+      var x = Math.floor(Math.max(0, Math.min(minBal(d, dgAdd(pay, -1)) / rate, amt)) / 250) * 250;
+      if (x > last) { early.push({ date: d, usd: x }); last = x; }
+    });
+    var mGen = DG_MONTHS_GEN[+ms.slice(5, 7) - 1];
+    if (amt > 0 || behind > 0) out.push(dgItem({ id: id, kind: 'factory', title: 'Фабрика, оплата ' + mGen,
+      sub: (amt > 0 ? 'сколько можно, кратно 500 $' : 'денег на оплату нет') + ' · долг ' + dgR(debtLeft).toLocaleString('ru-RU') + ' $' +
+        (behind > 0 ? ' · по срокам не хватает ' + dgR(behind).toLocaleString('ru-RU') + ' $' : ''),
+      date: pay, usd: amt, rub: amt * rate, cur: 'USD', estimate: true,
+      meta: { monthly: true, month: ym, monthName: mGen, maxUsd: maxUsd, early: early, debt: debtLeft, due: needByDue,
+        behind: behind, payDate: pay } }));
+    if (ed.move[id]) { out[out.length - 1].moved = true; }
+    add(pay, amt * rate, 0);
+    planned += amt; debtLeft = dgR2(debtLeft - amt);
+  }
+  return { items: out, debt: { total: debt, rows: fabDue.map(function (it) {
+    return { title: it.title, sub: it.sub, usd: it.usd, due: it.planDate || it.date };
+  }).sort(function (a, b) { return a.due < b.due ? -1 : 1; }) } };
+}
+
 function dgBuild(src) {
   var today = src.today, p = dgParams(src), jr = dgJournal(src, p), rc = dgRecount(src), ed = dgEdits(src);
   var items = [];
@@ -571,12 +634,17 @@ function dgBuild(src) {
   });
 
   // Россия: блоки от поступления до поступления
-  ruItems.forEach(function (it) { it.overdue = it.date < today; });
-  ruItems.sort(dgByDate);
   var events = incomes.list.filter(function (x) { return x.date <= p.horizon; }).map(function (x) {
     var d = x.date <= today ? dgAdd(today, 1) : x.date;
     return { date: d, inc: x };
   });
+  // Фабрика: одна оплата в месяц в предпоследний день, сколько можно (кратно 500 $), вместо сроков по партиям
+  var fabDue = ruItems.filter(function (it) { return it.kind === 'factory'; });
+  ruItems = ruItems.filter(function (it) { return it.kind !== 'factory'; });
+  var fab = dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed);
+  ruItems = ruItems.concat(fab.items);
+  ruItems.forEach(function (it) { it.overdue = it.date < today; });
+  ruItems.sort(dgByDate);
   var dates = [];
   events.forEach(function (e) { if (dates.indexOf(e.date) < 0) dates.push(e.date); });
   dates.sort();
@@ -646,6 +714,7 @@ function dgBuild(src) {
     tr: { onHand: dgR2(tr), recountDate: rc.trDate, free: dgR2(trFree), transfers: transfers, rows: trRows },
     wb: wb,
     blocks: blocks,
+    fab: fab.debt,
     overdue: ruItems.filter(function (it) { return it.overdue; }).length +
       trItems.filter(function (it) { return it.date < today; }).length,
     paidRecent: paidRecent
@@ -687,7 +756,7 @@ function dgPayPlan(it, q, rate, today, appId) {
   if (!rub && !usd) throw new Error('Укажите сумму');
   var k = it.kind, m = it.meta || {};
   if (k === 'factory') {
-    J('фабрика', m.batch ? 'В счёт долга (партия ' + m.batch + ')' : 'В счёт старого долга', rub, usd, from, appId);
+    J('фабрика', m.monthly ? 'В счёт долга (оплата ' + m.monthName + ')' : (m.batch ? 'В счёт долга (партия ' + m.batch + ')' : 'В счёт старого долга'), rub, usd, from, appId);
   } else if (k === 'cargo') {
     // Один платёж за привоз (или несколько привозов одним курьером): в «Журнал оплат» — строка на каждую партию
     // (сумма привоза делится по оценке карго в $, то есть по весу), курьер до ФФ — отдельной строкой один раз.
