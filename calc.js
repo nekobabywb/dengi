@@ -266,8 +266,11 @@ function dgModels(n) {
 }
 
 function dgFF(src, p, out) {
-  var ff = (src.ff || []).slice(1), lastFbsEnd = '', lastFbsSum = 0;
+  var ff = (src.ff || []).slice(1), lastFbsEnd = '', lastFbsSum = 0, fbsFc = {};
   ff.forEach(function (r, i) {
+    // Прогноз счёта FBS по месяцам — «Счета ФФ», N (месяц) и V (итого прогноз); с 20.12.2026
+    var fm = dgIso(r[13]), fv = dgNum(r[21]);
+    if (fm && fv > 0) fbsFc[fm.slice(0, 7)] = fv;
     var what = String(r[1] || ''), sum = dgNum(r[4]), left = dgNum(r[7]);
     var d = dgIso(r[0]), due = dgIso(r[5]) || d || dgIso(r[3]);
     if (/FBS/i.test(what)) {
@@ -321,7 +324,8 @@ function dgFF(src, p, out) {
           batch: n === 1 ? batches[0].batch : '', model: n === 1 ? models[0] : '' } }));
     });
   });
-  // Счёт FBS за месяц: приходит в начале следующего месяца; оценка — по последнему счёту
+  // Счёт FBS за месяц: приходит в начале следующего месяца; оценка — прогноз «Счетов ФФ» (N:V: сборка FBS +
+  // короба + хранение по объёму); если прогноза на месяц нет — по последнему счёту
   if (lastFbsEnd && lastFbsSum > 0) {
     var ms = dgAdd(lastFbsEnd, 1);
     for (var k = 0; k < 4; k++) {
@@ -329,7 +333,7 @@ function dgFF(src, p, out) {
       if (due > p.horizon) break;
       if (a < ms) a = ms;
       out.push(dgItem({ id: 'ff:fbs:' + a.slice(0, 7), kind: 'ff', title: 'Фулфилмент, счёт FBS',
-        sub: DG_MONTHS[+a.slice(5, 7) - 1] + ' · оценка', date: due, rub: lastFbsSum, estimate: true,
+        sub: DG_MONTHS[+a.slice(5, 7) - 1] + ' · оценка', date: due, rub: dgR(fbsFc[a.slice(0, 7)] || lastFbsSum), estimate: true,
         meta: { from: a, to: b } }));
     }
   }
