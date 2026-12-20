@@ -673,7 +673,7 @@ function dgBuild(src) {
     blocks.push({ from: a, to: z, income: incs.length ? { rub: dgR(incSum), list: incs } : null, start: dgR(start),
       items: its, paid: paidHere, spend: dgR(spend), remain: dgR(start - spend) });
     start -= spend;
-    if (blocks.length >= 12) break;
+    if (blocks.length >= 40) break; // было 12: календарь обрывался на 12-м поступлении (20.12.2026)
   }
 
   // «Хватит до»: идём по дням, сначала расходы дня, потом поступления (осторожно)
