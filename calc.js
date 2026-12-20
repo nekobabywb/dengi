@@ -475,7 +475,12 @@ function dgIncomes(src, p, ed) {
   // а не понедельник недели (исправлено 13.12.2026: прогноз стоял на 5 дней раньше реального прихода).
   // Неделю, на которую уже есть выплата по отчёту или в пути, прогнозом не дублируем.
   var year = +today.slice(0, 4), prevM = 0, off = ((days % 7) + 7) % 7;
-  (src.dengi || []).forEach(function (r) {
+  // Продолжение прогноза — «Расчёт денег», строки после подписи «Прогноз WB, продолжение» (с 20.12.2026),
+  // чтобы доходы WB шли до конца горизонта календаря, а не обрывались на 12-й неделе листа «Деньги».
+  var fcRows = (src.dengi || []).slice(), rdA = src.rd || [], fcAt = -1;
+  for (var ri = 0; ri < rdA.length; ri++) if (/^Прогноз WB, продолжение/.test(String(rdA[ri][0] || ''))) { fcAt = ri; break; }
+  if (fcAt >= 0) fcRows = fcRows.concat(rdA.slice(fcAt + 1, fcAt + 13));
+  fcRows.forEach(function (r) {
     var m = String(r[0] || '').match(/^(\d{2})\.(\d{2})/);
     if (!m) return;
     var mon = +m[2];
