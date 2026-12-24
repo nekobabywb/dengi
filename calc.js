@@ -89,7 +89,7 @@ function dgParams(src) {
   var p = {
     rate: dgNum(dgByLabel(S, /Курс для плана/)) || 86,
     availDays: dgNum(dgByLabel(S, /Вывод с WB доступен через/)) || 15,
-    payoutDays: dgNum(dgByLabel(S, /Вывод с WB идёт до счёта/)) || 20,
+    payoutDays: dgNum(dgByLabel(S, /Вывод с WB идёт до счёта/)) || 14,
     salaryOwner: dgNum(dgByLabel(S, /^Зарплата владельца/)) || 1500,
     salaryAmina: dgNum(dgByLabel(S, /^Зарплата Амины с/, 1, true)) || 250,
     eduTotal: dgNum(dgByLabel(S, /Долг за обучение/)) || 0,
@@ -413,14 +413,10 @@ function dgRecurring(src, p, jr, out) {
 // «WB Недели»: A с, B по, M итого к оплате
 // «Деньги»: строки 11–22 — недели; A «07.12 –», B «13.12», D прогноз
 
-function dgPayoutDays(src, p) {
-  var ds = [];
-  (src.payouts || []).slice(1).forEach(function (r) {
-    if (/проведена/i.test(String(r[3])) && dgIso(r[2]) && dgIso(r[4])) ds.push(dgDays(dgIso(r[2]), dgIso(r[4])));
-  });
-  ds = ds.slice(0, 5).sort(function (a, b) { return a - b; });
-  return ds.length >= 3 ? ds[Math.floor(ds.length / 2)] : p.payoutDays;
-}
+// Срок «Вывести» → деньги на счёте: одна настройка — «Настройки», «Вывод с WB идёт до счёта, дней».
+// С 24.12.2026 — 14 (решение владельца: по факту 10 дней, 14 — с запасом). Раньше бралась медиана по листу
+// «WB Выплаты», но он не ведётся с 20.12.2026 и показывал старые 19 дней.
+function dgPayoutDays(src, p) { return p.payoutDays; }
 
 function dgIncomes(src, p, ed) {
   var today = src.today, days = dgPayoutDays(src, p), inc = [], lastReq = '', arrivedList = [];
@@ -471,8 +467,8 @@ function dgIncomes(src, p, ed) {
       readyRub: g.ready, req: reqDay, date: dgAdd(reqDay, days), periods: g.periods, overdue: false });
   });
   // Прогноз (недели без отчёта) — с листа «Деньги», столбец D: сумма, которая придёт на этой неделе.
-  // День прихода — как у выплат по отчётам: заявка в понедельник + срок выплаты (сейчас 19 дн. → суббота),
-  // а не понедельник недели (исправлено 13.12.2026: прогноз стоял на 5 дней раньше реального прихода).
+  // День прихода — как у выплат по отчётам: заявка в понедельник + срок выплаты из «Настроек»
+  // (14 дн. → понедельник).
   // Неделю, на которую уже есть выплата по отчёту или в пути, прогнозом не дублируем.
   var year = +today.slice(0, 4), prevM = 0, off = ((days % 7) + 7) % 7;
   // Продолжение прогноза — «Расчёт денег», строки после подписи «Прогноз WB, продолжение» (с 20.12.2026),
