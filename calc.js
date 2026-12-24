@@ -418,6 +418,8 @@ function dgRecurring(src, p, jr, out) {
 // «WB Выплаты», но он не ведётся с 20.12.2026 и показывал старые 19 дней.
 function dgPayoutDays(src, p) { return p.payoutDays; }
 
+var DG_AUTO_FROM = '2026-12-21'; // с этого понедельника «Вывести» считается нажатым само
+
 function dgIncomes(src, p, ed) {
   var today = src.today, days = dgPayoutDays(src, p), inc = [], lastReq = '', arrivedList = [];
   var known = [];
@@ -446,25 +448,28 @@ function dgIncomes(src, p, ed) {
     var exp = dgAdd(q.date, days);
     inc.push({ id: q.id, kind: 'transit', title: 'Выплата WB', rub: q.rub, req: q.date, date: exp, overdue: exp < today });
   });
-  // Отчёты WB, по которым заявки ещё нет: доступны через availDays после конца периода, заявка — в понедельник
-  var groups = {}, lastWeekEnd = '';
+  // Отчёты WB. Правило владельца 24.12.2026: «Вывести» всегда нажато в первый возможный понедельник (через availDays
+  // после конца периода) — не спрашивать и не напоминать. Поэтому после этого дня выплата сразу «в пути», даже если
+  // заявку никто не записал. Записанная заявка (баланс WB или чат) с той же суммой или тем же днём важнее — без дублей.
+  var groups = {}, lastWeekEnd = '', same = function (x, y) { return Math.abs(x - y) <= 1; };
   (src.weeks || []).slice(1).forEach(function (r) {
     var a = dgIso(r[0]), b = dgIso(r[1]), sum = dgNum(r[12]);
     if (!a || !b) return;
     if (b > lastWeekEnd) lastWeekEnd = b;
-    if (lastReq && dgAdd(b, p.availDays) <= lastReq) return; // уже выведено
-    var avail = dgAdd(b, p.availDays), reqDay = dgNextMonday(avail < today ? today : avail);
-    var g = groups[reqDay] || (groups[reqDay] = { rub: 0, avail: avail, periods: [], ready: 0 });
+    var avail = dgAdd(b, p.availDays), reqDay = dgNextMonday(avail);
+    if (reqDay < DG_AUTO_FROM) return; // всё до 21.12.2026 уже выведено и пришло
+    if (ed.requests.some(function (q) { return q.date >= avail && q.date !== reqDay && same(q.rub, sum); })) return;
+    var g = groups[reqDay] || (groups[reqDay] = { rub: 0, periods: [] });
     g.rub += sum;
-    if (avail <= today) g.ready += sum;
-    if (avail < g.avail) g.avail = avail;
     g.periods.push(dgShort(a) + ' – ' + dgShort(b));
   });
-  var wbState = src.wbState || {};
   Object.keys(groups).sort().forEach(function (reqDay) {
-    var g = groups[reqDay], ready = g.avail <= today;
-    inc.push({ id: 'wbrep:' + reqDay, kind: ready ? 'available' : 'reported', title: 'Выплата WB', rub: g.rub,
-      readyRub: g.ready, req: reqDay, date: dgAdd(reqDay, days), periods: g.periods, overdue: false });
+    var g = groups[reqDay], id = 'wbreq:' + reqDay, mark = ed.arrived[id], exp = dgAdd(reqDay, days);
+    if (ed.requests.some(function (q) { return q.date === reqDay || (q.date > reqDay && same(q.rub, g.rub)); })) return;
+    if (mark) { arrivedList.push({ id: id, rub: mark.rub || g.rub, date: mark.date, at: mark.at }); return; }
+    var sent = reqDay <= today;
+    inc.push({ id: sent ? id : 'wbrep:' + reqDay, kind: sent ? 'transit' : 'reported', title: 'Выплата WB', rub: g.rub,
+      req: reqDay, date: exp, periods: g.periods, overdue: sent && exp < today });
   });
   // Прогноз (недели без отчёта) — с листа «Деньги», столбец D: сумма, которая придёт на этой неделе.
   // День прихода — как у выплат по отчётам: заявка в понедельник + срок выплаты из «Настроек»
@@ -685,13 +690,13 @@ function dgBuild(src) {
 
   // Лента WB
   var inTransit = incomes.list.filter(function (x) { return x.kind === 'transit'; });
-  var avail = incomes.list.filter(function (x) { return x.kind === 'available'; });
   var api = src.wbState && src.wbState.forWithdraw != null ? src.wbState : null;
-  var nextReq = incomes.list.filter(function (x) { return x.kind === 'available' || x.kind === 'reported'; })[0];
+  var nextReq = incomes.list.filter(function (x) { return x.kind === 'reported'; })[0];
   var horizon28 = dgAdd(today, 28);
   var wb = {
-    toWithdraw: dgR(api ? api.forWithdraw : avail.reduce(function (s, x) { return s + x.readyRub; }, 0)),
-    toWithdrawSource: api ? 'api' : 'calc', apiAt: api ? api.at : '',
+    // Всегда 0: «Вывести» считается нажатым сразу, поэтому бот не напоминает о выводе по понедельникам
+    toWithdraw: 0, toWithdrawSource: 'auto', apiAt: api ? api.at : '',
+    nextReqRub: nextReq ? dgR(nextReq.rub) : 0,
     withdrawDay: nextReq ? nextReq.req : '',
     inTransit: dgR(inTransit.reduce(function (s, x) { return s + x.rub; }, 0)),
     transitNext: inTransit.length ? inTransit[0].date : '',
