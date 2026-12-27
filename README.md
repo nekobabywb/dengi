@@ -1,2 +1,5 @@
 # dengi
-Telegram mini app page (code only, no data)
+Telegram mini app pages (code only, no data)
+
+- `index.html`, `calc.js` — «Деньги»
+- `goods.html`, `goods.js` — «Товар» (подключается из `calc.js`)

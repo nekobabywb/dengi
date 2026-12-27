@@ -846,4 +846,36 @@ function dgPayPlan(it, q, rate, today, appId) {
 }
 
 
+// ───────── «Товар» ─────────
+// Второе приложение того же бота (goods.html, расчёт — goods.js). Подключается здесь, чтобы не трогать скрипт таблицы:
+// запрос act = goods уходит в goods.js, раз в час после уведомлений «Денег» обновляются лист и уведомления «Товара».
+// Ошибка в «Товаре» на «Деньги» не влияет.
+function dgGoodsLoad_() {
+  if (typeof tvState_ === 'function') return;
+  var cache = CacheService.getScriptCache(), code = null;
+  try { code = cache.get('tv_code'); } catch (e) { code = null; }
+  if (!code) {
+    var r = UrlFetchApp.fetch('https://nekobabywb.github.io/dengi/goods.js?v=' + Math.floor(Date.now() / 300000), { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200 || r.getContentText().indexOf('function tvBuild') < 0) throw new Error('Расчёт товара не загрузился с GitHub (' + r.getResponseCode() + ')');
+    code = r.getContentText();
+    try { cache.put('tv_code', code, 300); } catch (e) {}
+  }
+  dgApplyCode_(code);
+}
+if (typeof SpreadsheetApp !== 'undefined' && typeof dgHandle_ === 'function' && !dgHandle_.goods) (function (handle0, notify0) {
+  dgHandle_ = function (q, who) {
+    if (String(q.act || '') !== 'goods') return handle0(q, who);
+    dgGoodsLoad_();
+    return { ok: true, state: tvState_(false) };
+  };
+  dgHandle_.goods = true;
+  if (typeof notify0 !== 'function') return;
+  dgNotify_ = function (st, props) {
+    try { notify0(st, props); } finally {
+      try { dgGoodsLoad_(); tvHourly_(props); props.deleteProperty('tv_err'); }
+      catch (e) { try { props.setProperty('tv_err', new Date().toISOString() + ' ' + String(e && e.message || e).slice(0, 200)); } catch (e2) {} }
+    }
+  };
+})(dgHandle_, typeof dgNotify_ === 'function' ? dgNotify_ : null);
+
 if (typeof module !== 'undefined') module.exports = { dgBuild: dgBuild, dgPayPlan: dgPayPlan, dgNum: dgNum, dgIso: dgIso, dgAdd: dgAdd };

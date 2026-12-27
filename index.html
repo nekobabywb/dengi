@@ -98,6 +98,9 @@ html.dark .toast{background:#EEF1EF;color:#121513}
 .rf{width:40px;height:40px;border-radius:14px;background:var(--card);border:0;display:grid;place-items:center;cursor:pointer}
 .rf svg{width:20px;height:20px;fill:none;stroke:var(--brand);stroke-width:2.2;stroke-linecap:round}html.dark .rf svg{stroke:#7FD1AE}
 .rf.spin svg{animation:spin 1s linear infinite}
+.sw{display:grid;grid-template-columns:1fr 1fr;background:var(--track);border-radius:16px;padding:3px}
+.sw button{border:0;background:none;border-radius:13px;min-height:38px;font-weight:800;font-size:14px;color:var(--muted);cursor:pointer}
+.sw button.on{background:var(--card);color:var(--text)}
 </style>
 </head>
 <body>
@@ -212,8 +215,12 @@ function render() {
   renderNav();
 }
 
+// Второе приложение того же бота — «Товар» (goods.html)
+var HASH = location.hash;
+function goGoods() { location.href = 'goods.html' + (DEMO ? '?demo' : '') + HASH; }
 function header(title) {
-  return '<div class="top"><div><small>Neko Baby</small><b>' + esc(title) + '</b></div>' +
+  return '<div class="sw"><button class="on">Деньги</button><button onclick="goGoods()">Товар</button></div>' +
+    '<div class="top"><div><small>Neko Baby</small><b>' + esc(title) + '</b></div>' +
     '<button class="rf" aria-label="Обновить" onclick="load()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></button></div>';
 }
 
