@@ -635,10 +635,9 @@ function tvBuild(src) {
     .map(function (b) { return { id: b.id, model: b.model, qty: b.qty, air: b.air, ship: b.ship, rf: b.rf, sale: b.sale, guess: !!b.guess }; });
   past.forEach(function (b) { if (b.guess) notes.push('Партия ' + b.id + ' (' + b.model + ', ' + b.qty + ' шт), похоже, уже на складе ФФ — напишите об этом Claude, чтобы отметить в учёте.'); });
   if (tvDays(day0, today) >= 2) notes.push('Остатки WB не обновлялись с ' + tvRu(day0) + ' — даты могут быть неточными.');
-  if (src.shipErr) notes.push('Таблица ФФ с браком не открылась — брак показан только из учёта.');
   return { v: 1, asOf: today, stockDate: day0, params: { sew: p.sew, auto: p.auto, ff: p.ff, pay: p.pay, min: p.min, hardMin: p.hardMin },
     models: models, others: others, batches: bl, past: past.slice(0, 12), sew: sew, defects: defects, todo: todo, untold: { q: untold, usd: tvR(untoldUsd) },
-    oldDefect: tvNum(tvLabel(src.tariffs || [], /^Брак на хранении у ФФ/)), lead: lead, notes: notes };
+    shipAt: src.shipAt || '', oldDefect: tvNum(tvLabel(src.tariffs || [], /^Брак на хранении у ФФ/)), lead: lead, notes: notes };
 }
 
 // ═════════ сервер (Google Apps Script) ═════════
@@ -655,7 +654,17 @@ function tvDecBlock(rows) { // «Пошив», блок «Ваши измене�
   }
   return out;
 }
-function tvSource_() {
+// Копия таблицы ФФ с браком — на листе «Товар — приложение», строки 84–283: A лист привоза, B артикул WB, C размер, D принято, E брак;
+// B82 — на какой день. Обновляет часовой запуск, если скрипту разрешено открывать другие таблицы; иначе — Claude.
+function tvShipFromCopy(rows) {
+  var out = {};
+  rows.forEach(function (r) {
+    var n = String(r[0] || '').trim(); if (!n) return;
+    (out[n] = out[n] || [[]]).push(['', '', r[1], '', '', '', '', r[2], '', '', r[3], r[4]]);
+  });
+  return out;
+}
+function tvSource_(hourly) {
   var ss = SpreadsheetApp.getActive(), src = { today: Utilities.formatDate(new Date(), TV_TZ, 'yyyy-MM-dd'), ship: {} };
   var rd = function (name, a1) { var sh = ss.getSheetByName(name); return sh ? sh.getRange(a1).getDisplayValues() : []; };
   var tail = function (name, w, n) {
@@ -670,25 +679,33 @@ function tvSource_() {
   src.stock = tail('WB Остатки', 9, 3200); src.orders = tail('WB Заказы', 6, 3600);
   // таблица ФФ с браком: ID — в «Настройках», строка «Таблица ФФ с браком»
   var id = String(tvLabel(src.settings, /^Таблица ФФ с браком/) || '').replace(/^.*\/d\/([\w-]+).*$/, '$1').trim();
-  if (id) {
-    var cache = CacheService.getScriptCache(), c = null;
-    try { c = cache.get('tv_ship'); } catch (e) { c = null; }
-    if (c) src.ship = JSON.parse(c);
-    else try {
-      SpreadsheetApp.openById(id).getSheets().forEach(function (sh) {
-        if (!/^привоз/i.test(sh.getName())) return;
-        // только нужные столбцы: C артикул, H размер, K принято, L брак
-        src.ship[sh.getName()] = sh.getRange(1, 1, Math.min(80, sh.getMaxRows()), 12).getDisplayValues().map(function (r) { return ['', '', r[2], '', '', '', '', r[7], '', '', r[10], r[11]]; });
-      });
-      try { cache.put('tv_ship', JSON.stringify(src.ship), 900); } catch (e) {}
-    } catch (e) { src.shipErr = String(e && e.message || e).slice(0, 120); }
+  var cs = ss.getSheetByName(TV_SHEET);
+  if (cs && cs.getMaxRows() >= 283) {
+    src.ship = tvShipFromCopy(cs.getRange(84, 1, 200, 5).getDisplayValues());
+    src.shipAt = tvIso(cs.getRange(82, 2, 1, 1).getDisplayValues()[0][0]);
   }
+  if (hourly && id) try {
+    var fresh = [];
+    SpreadsheetApp.openById(id).getSheets().forEach(function (sh) {
+      if (!/^привоз/i.test(sh.getName())) return;
+      sh.getRange(1, 1, Math.min(80, sh.getMaxRows()), 12).getDisplayValues().slice(1).forEach(function (r) { if (String(r[2]).trim()) fresh.push([sh.getName(), r[2], r[7], r[10], r[11]]); });
+    });
+    fresh = fresh.slice(0, 200);
+    if (fresh.length) {
+      src.ship = tvShipFromCopy(fresh); src.shipAt = src.today;
+      if (cs && cs.getMaxRows() >= 283) {
+        while (fresh.length < 200) fresh.push(['', '', '', '', '']);
+        cs.getRange(84, 1, 200, 5).setValues(fresh);
+        cs.getRange(82, 2, 1, 1).setValues([[new Date(src.today + 'T00:00:00+03:00')]]);
+      }
+    }
+  } catch (e) { src.shipErr = String(e && e.message || e).slice(0, 120); }
   return src;
 }
 function tvState_(force) {
   var cache = CacheService.getScriptCache(), c = null;
   if (!force) { try { c = cache.get('tv_state'); } catch (e) { c = null; } if (c) return JSON.parse(c); }
-  var src = tvSource_(), st = tvBuild(src);
+  var src = tvSource_(force), st = tvBuild(src);
   st.at = Utilities.formatDate(new Date(), TV_TZ, 'dd.MM.yyyy HH:mm'); st.shipErr = src.shipErr || '';
   try { cache.put('tv_state', JSON.stringify(st), 90); } catch (e) {}
   return st;
@@ -717,7 +734,7 @@ function tvSnapshot_(st) {
   sh.getRange(5, 1, 40, W).setValues(rows);
   var o = v.orders.map(dt); while (o.length < 30) o.push(dt([]));
   sh.getRange(48, 1, 30, W).setValues(o);
-  sh.getRange(2, 1, 1, 4).setValues([['Обновлено', new Date(st.stockDate + 'T00:00:00+03:00'), st.at + ' · считает приложение «Товар», руками не править', st.shipErr ? 'таблица ФФ не открылась: ' + st.shipErr : 'таблица ФФ открыта']]);
+  sh.getRange(2, 1, 1, 4).setValues([['Обновлено', new Date(st.stockDate + 'T00:00:00+03:00'), st.at + ' · считает приложение «Товар», руками не править', st.shipErr ? 'брак ФФ — из копии ниже: у скрипта нет разрешения открыть таблицу ФФ' : 'таблица ФФ открыта']]);
 }
 function tvEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // Срочное — когда появилось новое (то же самое не чаще раза в 10 дней); по понедельникам — сводка. После 9:00.
@@ -765,4 +782,4 @@ function tvHourly_(props) {
   tvNotify_(st, props);
 }
 
-if (typeof module !== 'undefined') module.exports = { tvBuild: tvBuild, tvSheetRows: tvSheetRows, tvMessage: tvMessage, tvDecBlock: tvDecBlock, tvAdd: tvAdd, tvDays: tvDays, tvSaleFromStart: tvSaleFromStart, tvCut: tvCut, tvParams: tvParams };
+if (typeof module !== 'undefined') module.exports = { tvBuild: tvBuild, tvSheetRows: tvSheetRows, tvMessage: tvMessage, tvDecBlock: tvDecBlock, tvShipFromCopy: tvShipFromCopy, tvAdd: tvAdd, tvDays: tvDays, tvSaleFromStart: tvSaleFromStart, tvCut: tvCut, tvParams: tvParams };

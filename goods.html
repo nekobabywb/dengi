@@ -417,7 +417,7 @@ function vDef() {
   h += '<div class="sw"><button class="' + (DEFBY === 'date' ? 'on' : '') + '" onclick="DEFBY=\'date\';render()">По приездам</button><button class="' + (DEFBY === 'model' ? 'on' : '') + '" onclick="DEFBY=\'model\';render()">По моделям</button></div>';
   if (DEFBY === 'date') S.defects.forEach(function (g) {
     h += '<div class="hrow"><b>' + (g.approx ? '≈ ' : '') + longd(g.date) + '</b><span class="num">' + n0(g.defect) + ' из ' + n0(g.base) + (g.base ? ' · ' + n1(g.defect / g.base * 100) + '%' : '') + '</span></div><div class="card">' + g.list.map(function (x) {
-      var base = x.accepted || x.shipped, t = x.defect === null ? 'ФФ ещё не проверил' : (x.defect ? x.defect + ' из ' + base : 'нет, из ' + base);
+      var base = x.accepted || x.shipped, t = x.defect === null ? 'данных ещё нет' : (x.defect ? x.defect + ' из ' + base : 'нет, из ' + base);
       return '<div class="bt"><div class="line"><b style="font-size:15px;font-weight:800">' + esc(x.model) + '</b><b class="num">' + t + '</b></div>' + (x.sizes.length ? sizesTxt(x.sizes) : '') +
         '<small class="muted">' + esc(x.id) + (x.defect ? ' · ' + (x.told ? 'фабрике сообщено' + (/^\d{4}-/.test(x.told) ? ' ' + short(x.told) : '') : 'фабрике не сообщено') + (x.usd ? ' · ' + n1(x.usd) + ' $' : '') + (x.till ? ' · ФФ хранит до ' + short(x.till) : '') : '') + (x.src === 'ff' ? ' · из таблицы ФФ, приёмка в учёт не внесена' : '') + '</small></div>';
     }).join('') + '</div>';
@@ -428,6 +428,7 @@ function vDef() {
       return '<div class="row" style="cursor:default"><div class="t"><b>' + esc(s) + '</b><small>' + esc(o.s[s].d.join(' · ')) + '</small></div><div class="amt num">' + o.s[s].q + ' шт</div></div>'; }).join('') : '<div class="row" style="cursor:default"><div class="t"><small>Брака нет</small></div></div>') + '</div>';
   });
   if (S.defects.some(function (g) { return g.approx; })) h += '<div class="fine" style="padding:0 4px">≈ — точной даты приезда на ФФ в учёте нет.</div>';
+  if (S.shipAt && days(S.shipAt, S.asOf) >= 3) h += '<div class="fine" style="padding:0 4px">Таблица ФФ с браком прочитана ' + short(S.shipAt) + '.</div>';
   if (S.oldDefect) h += '<div class="card pad"><div class="fine">Всего брака на складе ФФ — ≈<b>' + n0(S.oldDefect) + ' шт</b>, вместе со старыми партиями. По старым приездам разбивки нет.</div></div>';
   return h;
 }
