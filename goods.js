@@ -743,7 +743,8 @@ function tvSheetRows(st) {
   }); });
   st.sew.forEach(function (x) { x.orders.forEach(function (o) {
     b.push([x.model, o.n, D(o.start), o.total, o.usd, D(o.onSale), D(o.pay), o.sizes.filter(function (z) { return z.q; }).map(function (z) { return z.fab + ' – ' + z.q + ' adet'; }).join(', '),
-      o.mode === 'choice' ? 'нужно меньше 200' : (o.mode === 'ask' ? 'меньше 300, спросить фабрику' : (o.mode === 'wait' ? 'подождать до этой даты' : '')), o.decision ? o.decision.q : '']);
+      o.mode === 'choice' ? 'нужно меньше 200' : (o.mode === 'ask' ? 'меньше 300, спросить фабрику' : (o.mode === 'wait' ? 'подождать до этой даты' : '')), o.decision ? o.decision.q : '',
+      o.decision && o.decision.sizes ? o.decision.sizes.filter(function (z) { return z.q; }).map(function (z) { return z.fab + ' – ' + z.q + ' adet'; }).join(', ') : '']);
   }); });
   return { sizes: a, orders: b };
 }
