@@ -295,7 +295,7 @@ function vModel() {
     h += '<button class="sz" onclick="OPEN[\'' + esc(key) + '\']=!OPEN[\'' + esc(key) + '\'];render()"><div class="line"><span class="nm">' + esc(z.name) + '<small>' + esc(z.fab) + '</small></span><span class="dt num">' + (m.noForecast ? '—' : (z.until ? 'до ' : '') + untilTxt(z.until)) + '</span></div>' +
       '<div class="trk"><i class="' + cls + '" style="width:' + w + '%"></i>' + marks + '</div>' +
       '<div class="sub"><b class="num">' + n0(z.all) + ' шт</b>: ФФ ' + z.ffAll + ' · WB ' + z.wb + ' · едет ' + z.way + ' · фабрика ' + z.fabTotal + '</div>' +
-      (z.gapDays >= 2 ? '<div class="say ' + z.sev + '">' + (z.gapTo ? 'Партия будет в продаже ' + short(addD(z.gapTo, 1)) : 'Новый пошив будет в продаже не раньше ' + short(z.noStockTo)) + ': ≈' + pl(z.gapDays, 'день', 'дня', 'дней') + ' без размера, ≈' + pl(z.lost, 'заказ', 'заказа', 'заказов') + ' потеряем</div>' : (z.sev === 'warn' && z.by ? '<div class="say warn">' + (z.by <= addD(S.stockDate, 1) ? 'Пора отдать в пошив' : 'Отдать в пошив до ' + short(z.by)) + '</div>' : '')) +
+      (z.gapDays >= 2 ? '<div class="say ' + z.sev + '">' + (z.gapTo ? 'Партия будет в продаже ' + short(addD(z.gapTo, 1)) : 'Новый пошив будет в продаже не раньше ' + short(z.noStockTo)) + ': ≈' + pl(z.gapDays, 'день', 'дня', 'дней') + ' без размера, ≈' + pl(z.lost, 'заказ', 'заказа', 'заказов') + ' потеряем' + (z.fine ? ' — в пределах ваших ' + S.params.one + ', остальных размеров хватает' : '') + '</div>' : (z.sev === 'warn' && z.by ? '<div class="say warn">' + (z.by <= addD(S.stockDate, 1) ? 'Пора отдать в пошив' : 'Отдать в пошив до ' + short(z.by)) + '</div>' : '')) +
       (OPEN[key] ? sizeMore(m, z, arr) : '') + '</button>';
   });
   h += '</div><div class="fine" style="padding:0 4px">Дата — когда размер кончится с учётом всего, что едет и лежит на фабрике. <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-way);vertical-align:-1px"></span> — партия поступит в продажу.</div>';
@@ -379,17 +379,21 @@ function vSew() {
     if (d && d.q > 0 && d.sizes) {
       h += '<div class="line"><span class="big num">' + n0(d.total) + ' шт</span><span class="fine num">≈ ' + n0(d.usd) + ' $</span></div>' + cut(d.sizes, keep('d' + xi, d.sizes)) +
         '<div class="fine">В продаже ≈ <b>' + short(d.onSale) + '</b> · оплатить фабрике до <b>' + short(d.pay) + '</b></div>';
+      if (o.one) h += oneSay(o);
       if (o.mode === 'choice') h += choiceSay(o);
       if (o.total !== d.total) h += '<button class="lnk" onclick="OPEN.s' + xi + '=!OPEN.s' + xi + ';render()">' + (OPEN['s' + xi] ? 'Скрыть расчёт' : 'По расчёту: ' + n0(o.total) + ' шт ›') + '</button>';
       if (OPEN['s' + xi] && o.total !== d.total) h += orderBlock(o, xi);
     } else h += orderBlock(o, xi);
-    if (o.delay14) h += '<div class="fine">Отдать на две недели позже — потеряем ≈' + pl(o.delay14, 'заказ', 'заказа', 'заказов') + '.</div>';
+    if (o.delay14) h += '<div class="fine">Отдать ещё на две недели позже — потеряем ещё ≈' + pl(o.delay14, 'заказ', 'заказа', 'заказов') + '.</div>';
     var nx = x.orders.slice(1);
     if (nx.length) h += '<div class="fine" style="border-top:1px solid var(--line);padding-top:10px">Дальше, предварительно: ' + nx.map(function (q) { return '<span class="num"><b>' + short(q.start) + '</b> — ' + n0(q.total) + ' шт</span>'; }).join(', ') + '</div>';
     h += '</div>';
   });
-  h += '<div class="card pad"><div class="fine">От заказа до продажи: пошив ' + P.sew + ' + дорога ' + P.auto + ' + ФФ ' + P.ff + ' дней. Размер — 0, основа или ×2. Запас — 10 дней продаж и доля брака. Меньше ' + P.hardMin + ' шт не шьём, меньше ' + P.min + ' — спросить фабрику. Прочерк — размера хватает или он подождёт до следующего заказа (потеряем не больше 10 заказов).</div></div>';
+  h += '<div class="card pad"><div class="fine">От заказа до продажи: пошив ' + P.sew + ' + дорога ' + P.auto + ' + ФФ ' + P.ff + ' дней. Размер — 0, основа или ×2. Запас — 10 дней продаж и доля брака. Меньше ' + P.hardMin + ' шт не шьём, меньше ' + P.min + ' — спросить фабрику. Прочерк — размера хватает или он подождёт до следующего заказа (потеряем не больше 10 заказов). Если кончается только один размер, а остальных хватает, заказ отдаём позже: допускаем потерю до ' + P.one + ' заказов.</div></div>';
   return h;
+}
+function oneSay(o) { // кончается один размер, остальных хватает: потеря до S.params.one заказов допустима
+  return '<div class="say gray">Если отдать ' + (days(S.stockDate, o.start) <= 1 ? 'сейчас' : 'до ' + short(o.start)) + ', без товара побудет только ' + esc(o.one.size) + ': потеряем ≈' + pl(o.one.lost, 'заказ', 'заказа', 'заказов') + ' — в пределах ваших ' + S.params.one + '. Остальных размеров хватает.</div>';
 }
 function choiceSay(o) {
   var w = o.alts.filter(function (a) { return a.kind === 'wait'; })[0], need = o.sizes.reduce(function (a, z) { return a + z.need; }, 0);
@@ -399,7 +403,8 @@ function orderBlock(o, xi) {
   var h = '<div class="line"><span class="big num">' + n0(o.total) + ' шт</span><span class="fine num">≈ ' + n0(o.usd) + ' $</span></div>' + cut(o.sizes, keep('o' + xi, o.sizes)) +
     '<div class="fine">В продаже ≈ <b>' + short(o.onSale) + '</b> · оплатить фабрике до <b>' + short(o.pay) + '</b></div>';
   if (o.mode === 'ask') h += '<div class="say warn">Меньше ' + S.params.min + ' шт — спросите фабрику, возьмёт ли.</div>';
-  if (o.mode === 'wait') h += '<div class="say gray">Сейчас нужно меньше ' + S.params.hardMin + ' шт. К ' + short(o.start) + ' наберётся ' + n0(o.total) + ', а потеряем за это время не больше 10 заказов.</div>';
+  if (o.mode === 'wait') h += '<div class="say gray">Сейчас нужно меньше ' + S.params.hardMin + ' шт. К ' + short(o.start) + ' наберётся ' + n0(o.total) + (o.one ? '.' : ', а потеряем за это время не больше 10 заказов.') + '</div>';
+  if (o.one) h += oneSay(o);
   if (o.mode === 'choice') h += choiceSay(o);
   return h;
 }

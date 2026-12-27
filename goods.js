@@ -42,9 +42,9 @@ var TV_H = 270;        // горизонт расчёта, дней
 
 function tvParams(src) {
   var S = src.settings || [], g = function (re, d) { return tvNum(tvLabel(S, re)) || d; };
-  return { sew: g(/^Пошив ранее шитой модели/, 30), auto: g(/^Карго авто в пути/, 18), air: g(/^Авиа в пути/, 7),
-    ff: g(/^Фулфилмент до продажи/, 5), pay: g(/^Срок оплаты партии/, 70), min: g(/^Минимум на модель в заказе/, 300),
-    hardMin: 200, step: 5, mult: 2, ret: 10, safety: 10, skip: 10, window: 14, shareWindow: 28 };
+  return { sew: g(/^Пошив ранее шитой модели/, 30), auto: g(/^Карго авто в пути/, 21), air: g(/^Авиа в пути/, 7),
+    ff: g(/^Фулфилмент до продажи/, 7), pay: g(/^Срок оплаты партии/, 70), min: g(/^Минимум на модель в заказе/, 300),
+    hardMin: 200, step: 5, mult: 2, ret: 10, safety: 10, skip: 10, one: g(/^Один размер без товара/, 30), window: 14, shareWindow: 28 };
 }
 
 // Приход в Россию 31.12–11.01 переносится на 12.01 (владелец 16.11.2026)
@@ -438,18 +438,38 @@ function tvSew(ctx) {
       if (!by || lo < by) by = lo;
     });
     if (!by) break;
+    // Владелец 27.12.2026: кончается только один размер, а остальных хватает — можно потерять до 30 заказов и отдать пошив позже.
+    // Остальных хватает = к приходу заказа у каждого ещё не меньше 10 дней продаж (их «отдать до» не нарушаем).
+    var from0 = k ? idx(out[k - 1].onSale) : 0;
+    var lossTo = function (i, sale) { return tvSum(sim(i).lost, from0, Math.min(idx(sale), TV_H)); };
+    var onlyOne = function (sale) { // null — не подходит; иначе {i, lost}: теряет заказы не больше одного размера и не больше p.one
+      if (idx(sale) >= TV_H) return null;
+      var L1 = mo.sizes.map(function (s, i) { return { i: i, lost: lossTo(i, sale) }; }).filter(function (x) { return x.lost >= 1; });
+      return L1.length > 1 || (L1.length && L1[0].lost > p.one) ? null : (L1[0] || { i: -1, lost: 0 });
+    };
+    var firstOnes = why.filter(function (x) { return x.by === by; });
+    if (firstOnes.length === 1) {
+      var next = why.filter(function (x) { return x !== firstOnes[0]; }).map(function (x) { return x.by; }).sort()[0] || tvAdd(by, 120), t = by, t1;
+      while (t < next) {
+        t1 = tvAdd(t, 1); var oo = onlyOne(tvSaleFromStart(t1, p));
+        if (!oo || (oo.i >= 0 && oo.i !== firstOnes[0].i)) break;
+        t = t1;
+      }
+      by = firstOnes[0].by = t;
+    }
     if (idx(tvSaleFromStart(tvMonthLater(by), p)) >= TV_H - 5) break;
     var o = plan(by, 0), mode = 'ok', alts = [];
     if (!o.best) break;
     if (o.best.c.tot < p.hardMin) {
       // правило 16а: ждать, пока потребность наберётся до 200, если за это время потеряем не больше 10 заказов
+      // (или не больше 30, когда кончается только один размер — 27.12.2026)
       var now200 = plan(by, p.hardMin), found = null, over = null, L0;
       for (var w = 3; w <= 75; w += 3) {
         var s2 = tvAdd(by, w), o2 = plan(s2, 0);
         if (idx(o2.nextSale) >= TV_H) break;
         if (o2.best && o2.best.c.tot >= p.hardMin) {
           L0 = Math.max(0, lostTill(null, '', o2.onSale) - lostTill(now200.best.c.q, now200.onSale, o2.onSale));
-          if (L0 <= p.skip) found = o2; else over = { o: o2, lost: L0 };
+          if (L0 <= p.skip || onlyOne(o2.onSale)) found = o2; else over = { o: o2, lost: L0 };
           break;
         }
       }
@@ -460,10 +480,11 @@ function tvSew(ctx) {
       }
     } else if (o.best.c.tot < p.min) mode = 'ask';
     var q = o.best.c.q, tot = o.best.c.tot, ready = tvReady(o.start, p);
-    var item = { model: mo.name, n: k + 1, start: o.start, by: by, mode: mode, total: tot, usd: tvR(tot * mo.price), onSale: o.onSale, pay: tvAdd(ready, p.pay),
+    var o1 = onlyOne(o.onSale), lateLost = Math.round(mo.sizes.reduce(function (a, s, i) { return a + lossTo(i, o.onSale); }, 0));
+    var item = { model: mo.name, n: k + 1, start: o.start, before: lateLost, one: o1 && Math.round(o1.lost) ? { size: mo.sizes[o1.i].wb, lost: Math.round(o1.lost) } : null, by: by, mode: mode, total: tot, usd: tvR(tot * mo.price), onSale: o.onSale, pay: tvAdd(ready, p.pay),
       ready: ready, alts: alts, sizes: mo.sizes.map(function (s, i) {
         var y2 = why.filter(function (x) { return x.i === i; })[0];
-        return { fab: s.fab, wb: s.wb, q: q[i], need: o.need[i], by: y2 ? y2.by : '', skip: !q[i] && o.need[i] > 0 ? Math.round(o.lost[i]) : null, zero: y2 ? y2.zero : '', late: !!(y2 && y2.late) };
+        return { fab: s.fab, wb: s.wb, q: q[i], need: o.need[i], by: y2 ? tvMax(y2.by, o.start) : '', skip: !q[i] && o.need[i] > 0 ? Math.round(o.lost[i]) : null, zero: y2 ? y2.zero : '', late: !!(y2 && y2.late) };
       }) };
     // чего стоит отдать этот же заказ на две недели позже
     var later = tvSaleFromStart(tvAdd(o.start, 14), p), till = tvAdd(later, 14);
@@ -568,7 +589,7 @@ function tvBuild(src) {
       if (z >= 0 && (!first || s.until < first.date)) first = { size: s.name, date: s.until };
     });
     var gapped = sizes.filter(function (s) { return s.sev === 'gap'; });
-    gapped.forEach(function (s) { s.sev = gapped.length > 1 || s.gapDays > 7 ? 'bad' : 'warn'; });
+    gapped.forEach(function (s) { s.fine = gapped.length === 1 && s.lost <= p.one; s.sev = gapped.length > 1 || (s.gapDays > 7 && !s.fine) ? 'bad' : 'warn'; });
     var months = [], seenM = {};
     for (i = 0; i < Math.min(TV_H, 160); i++) {
       var dt = tvAdd(day0, i), half = dt.slice(0, 7) + (dt.slice(8) <= '15' ? 'a' : 'b');
@@ -604,7 +625,7 @@ function tvBuild(src) {
   models.forEach(function (m) {
     m.sizes.forEach(function (s) {
       if (s.gapDays >= 2) add(s.sev, 'gap', 'gap|' + m.name + '|' + s.name, m.name + ', ' + s.name + ': кончится ' + tvSh(s.until),
-        (s.gapTo ? 'Партия будет в продаже ' + tvSh(tvAdd(s.gapTo, 1)) : 'Новый пошив — не раньше ' + tvSh(s.noStockTo)) + ': ≈' + tvPl(s.gapDays, 'день', 'дня', 'дней') + ' без размера, ≈' + tvPl(s.lost, 'заказ', 'заказа', 'заказов') + ' потеряем.', s.until, 'model');
+        (s.gapTo ? 'Партия будет в продаже ' + tvSh(tvAdd(s.gapTo, 1)) : 'Новый пошив — не раньше ' + tvSh(s.noStockTo)) + ': ≈' + tvPl(s.gapDays, 'день', 'дня', 'дней') + ' без размера, ≈' + tvPl(s.lost, 'заказ', 'заказа', 'заказов') + ' потеряем' + (s.fine ? ' — в пределах ваших ' + p.one + ', остальных размеров хватает.' : '.'), s.until, 'model');
       if (s.shipBy && !batches.some(function (b) { return b.id === s.shipBy.batch && b.missed; })) add('warn', 'shipBy', 'shipBy|' + s.shipBy.batch, m.name + ': отправить с фабрики до ' + tvSh(s.shipBy.date),
         'По плану ' + tvSh(s.shipBy.plan) + ' — тогда ' + s.name + ' останется меньше чем на 10 дней продаж.', s.shipBy.date, 'way');
     });
@@ -614,7 +635,7 @@ function tvBuild(src) {
     if (!o || o.mode === 'wait' && tvDays(day0, o.start) > 14 || tvDays(day0, o.by) > 14) return;
     var dq = x.decision ? x.decision.q : null;
     add(dq === null ? 'warn' : 'info', 'order', 'order|' + x.model, x.model + ': отдать заказ ' + (tvDays(day0, o.start) <= 1 ? 'сейчас' : 'до ' + tvSh(o.start)),
-      (dq === null ? o.total + ' шт, ' + tvSp(o.usd) + ' $.' : (dq === 0 ? 'Вы решили пока не шить' + (o.delay14 ? '. Две недели задержки — ≈' + tvPl(o.delay14, 'заказ', 'заказа', 'заказов') + ' потеряем.' : '.') : 'Ваше решение — ' + dq + ' шт, фабрике пока не отдано.')), o.start, 'sew');
+      (dq === null ? o.total + ' шт, ' + tvSp(o.usd) + ' $.' : (dq === 0 ? 'Вы решили пока не шить' + (o.delay14 ? '. Ещё две недели задержки — ≈' + tvPl(o.delay14, 'заказ', 'заказа', 'заказов') + ' потеряем.' : '.') : 'Ваше решение — ' + dq + ' шт, фабрике пока не отдано.')), o.start, 'sew');
   });
   var untold = 0, untoldUsd = 0;
   defects.forEach(function (g) { g.list.forEach(function (x) { if (x.defect && !x.told) { untold += x.defect; untoldUsd += x.usd || 0; } }); });
@@ -635,7 +656,7 @@ function tvBuild(src) {
     .map(function (b) { return { id: b.id, model: b.model, qty: b.qty, air: b.air, ship: b.ship, rf: b.rf, sale: b.sale, guess: !!b.guess }; });
   past.forEach(function (b) { if (b.guess) notes.push('Партия ' + b.id + ' (' + b.model + ', ' + b.qty + ' шт), похоже, уже на складе ФФ — напишите об этом Claude, чтобы отметить в учёте.'); });
   if (tvDays(day0, today) >= 2) notes.push('Остатки WB не обновлялись с ' + tvRu(day0) + ' — даты могут быть неточными.');
-  return { v: 1, asOf: today, stockDate: day0, params: { sew: p.sew, auto: p.auto, ff: p.ff, pay: p.pay, min: p.min, hardMin: p.hardMin },
+  return { v: 1, asOf: today, stockDate: day0, params: { sew: p.sew, auto: p.auto, ff: p.ff, pay: p.pay, min: p.min, hardMin: p.hardMin, one: p.one },
     models: models, others: others, batches: bl, past: past.slice(0, 12), sew: sew, defects: defects, todo: todo, untold: { q: untold, usd: tvR(untoldUsd) },
     shipAt: src.shipAt || '', oldDefect: tvNum(tvLabel(src.tariffs || [], /^Брак на хранении у ФФ/)), lead: lead, notes: notes };
 }
