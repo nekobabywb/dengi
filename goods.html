@@ -352,7 +352,7 @@ function vWay() {
 
 // ───── пошив ─────
 function cut(list, key) {
-  return '<div class="cut">' + list.map(function (z) {
+  return '<div class="cut" style="grid-template-columns:repeat(' + Math.min(6, list.length) + ',minmax(0,1fr))">' + list.map(function (z) {
     return '<div class="' + (z.q ? '' : 'no') + '"><span>' + esc(z.fab) + '</span><b class="num">' + (z.q || '—') + '</b><small>' + esc(z.wb) + '</small></div>'; }).join('') + '</div>' +
     '<button class="lnk" onclick="copyCut(\'' + key + '\')">Скопировать раскрой</button>';
 }
