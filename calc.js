@@ -509,8 +509,12 @@ function dgIncomes(src, p, ed) {
 // Дата — предпоследний день месяца; сумма — максимум, при котором деньги в России дальше по плану не уходят в минус
 // (запас 0), но не больше долга. Старый долг и партии — в общем платеже (в таблице оплата идёт по FIFO).
 // В окне оплаты — когда и сколько можно заплатить раньше, кратно 250 $ (тогда платёж в конце месяца меньше).
-function dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed) {
-  var rate = p.rate, debt = 0, flow = {}, out = [];
+function dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed, jr) {
+  var rate = p.rate, debt = 0, flow = {}, out = [], paidM = {};
+  // Сколько уже заплачено фабрике в каждом месяце («Журнал оплат»)
+  (jr || []).forEach(function (j) {
+    if (/фабрик/.test(j.who)) paidM[j.date.slice(0, 7)] = (paidM[j.date.slice(0, 7)] || 0) + (j.usd || j.rub / rate);
+  });
   fabDue.forEach(function (it) { debt += it.usd; });
   debt = dgR2(debt);
   var add = function (d, exp, inc) { var f = flow[d] || (flow[d] = { e: 0, i: 0 }); f.e += exp; f.i += inc; };
@@ -536,30 +540,39 @@ function dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed) {
   for (var k = 0; k < 6 && debtLeft >= 0.5; k++) {
     var ms = dgAddMonths(m0, k), ym = ms.slice(0, 7), id = 'fab:month:' + ym, pay = dgAdd(dgMonthEnd(ms), -1);
     if (ed.move[id]) pay = ed.move[id];
-    if (pay < today) continue;
-    if (pay > p.horizon) break;
-    var cap = minBal(pay, p.horizon), room = Math.max(0, Math.min(cap / rate, debtLeft));
+    // Дата прошла: если в этом месяце фабрике уже платили — месяц закрыт; иначе строка остаётся «просрочено»
+    // (до 27.12.2026 строка пропадала — так исчезла оплата декабря, перенесённая на 26.12)
+    if (pay < today && (paidM[ym] || 0) >= 0.5) continue;
+    var payEff = pay < today ? today : pay;
+    if (payEff > p.horizon) break;
+    var cap = minBal(payEff, p.horizon), room = Math.max(0, Math.min(cap / rate, debtLeft));
     var maxUsd = Math.floor(room / 500) * 500;
     if (!maxUsd && debtLeft < 500 && room >= debtLeft - 0.5) maxUsd = dgR2(debtLeft);
-    var amt = maxUsd, due = 0;
+    // Сумма владельца («сумма» в служебном листе) важнее расчёта; уже заплаченное в этом месяце вычитается
+    var own = ed.amount[id] && ed.amount[id].usd ? dgR2(Math.max(0, ed.amount[id].usd - (paidM[ym] || 0))) : null;
+    if (own !== null && own < 0.5) continue;
+    var amt = own !== null ? Math.min(own, debtLeft) : maxUsd, due = 0;
     dueList.forEach(function (d) { if (d.date <= pay) due += d.usd; });
     var needByDue = Math.max(0, dgR2(due - planned)), behind = Math.max(0, dgR2(needByDue - amt));
     // Раньше в этом месяце: в какие дни и сколько можно (кратно 250 $), не уходя в минус до конца месяца
     var early = [], from = ms < today ? today : ms, cands = [from], last = 0;
-    Object.keys(flow).sort().forEach(function (d) { if (d > from && d < pay && flow[d].i > 0) cands.push(d); });
+    Object.keys(flow).sort().forEach(function (d) { if (d > from && d < payEff && flow[d].i > 0) cands.push(d); });
     cands.forEach(function (d) {
-      var x = Math.floor(Math.max(0, Math.min(minBal(d, dgAdd(pay, -1)) / rate, amt)) / 250) * 250;
+      if (d >= payEff) return;
+      var x = Math.floor(Math.max(0, Math.min(minBal(d, dgAdd(payEff, -1)) / rate, amt)) / 250) * 250;
       if (x > last) { early.push({ date: d, usd: x }); last = x; }
     });
     var mGen = DG_MONTHS_GEN[+ms.slice(5, 7) - 1];
-    if (amt > 0 || behind > 0) out.push(dgItem({ id: id, kind: 'factory', title: 'Фабрика, оплата ' + mGen,
-      sub: (amt > 0 ? 'сколько можно, кратно 500 $' : 'денег на оплату нет') + ' · долг ' + dgR(debtLeft).toLocaleString('ru-RU') + ' $' +
+    var pushed = amt > 0 || behind > 0;
+    if (pushed) out.push(dgItem({ id: id, kind: 'factory', title: 'Фабрика, оплата ' + mGen,
+      sub: (own !== null ? 'ваша сумма' + (maxUsd > amt ? ', можно до ' + dgR(maxUsd).toLocaleString('ru-RU') + ' $' : '') : (amt > 0 ? 'сколько можно, кратно 500 $' : 'денег на оплату нет')) +
+        ' · долг ' + dgR(debtLeft).toLocaleString('ru-RU') + ' $' +
         (behind > 0 ? ' · по срокам не хватает ' + dgR(behind).toLocaleString('ru-RU') + ' $' : ''),
       date: pay, usd: amt, rub: amt * rate, cur: 'USD', estimate: true,
-      meta: { monthly: true, month: ym, monthName: mGen, maxUsd: maxUsd, early: early, debt: debtLeft, due: needByDue,
+      meta: { monthly: true, month: ym, monthName: mGen, maxUsd: maxUsd, own: own !== null, early: early, debt: debtLeft, due: needByDue,
         behind: behind, payDate: pay } }));
-    if (ed.move[id]) { out[out.length - 1].moved = true; }
-    add(pay, amt * rate, 0);
+    if (pushed && ed.move[id]) { out[out.length - 1].moved = true; out[out.length - 1].planDate = dgAdd(dgMonthEnd(ms), -1); }
+    add(payEff, amt * rate, 0);
     planned += amt; debtLeft = dgR2(debtLeft - amt);
   }
   return { items: out, debt: { total: debt, rows: fabDue.map(function (it) {
@@ -651,7 +664,7 @@ function dgBuild(src) {
   // Фабрика: одна оплата в месяц в предпоследний день, сколько можно (кратно 500 $), вместо сроков по партиям
   var fabDue = ruItems.filter(function (it) { return it.kind === 'factory'; });
   ruItems = ruItems.filter(function (it) { return it.kind !== 'factory'; });
-  var fab = dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed);
+  var fab = dgFabMonthly(p, today, ru, ruItems, events, fabDue, ed, jr);
   ruItems = ruItems.concat(fab.items);
   ruItems.forEach(function (it) { it.overdue = it.date < today; });
   ruItems.sort(dgByDate);
