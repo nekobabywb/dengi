@@ -310,13 +310,14 @@ function dgFF(src, p, out) {
       });
     });
     ships.sort(function (x, y) { return x.arr < y.arr ? -1 : 1; });
-    var n = batches.length, models = batches.map(function (b) { return b.model; });
+    var n = batches.length, models = batches.map(function (b) { return b.model; })
+      .filter(function (x, i, arr) { return arr.indexOf(x) === i; });
     var label = ships.length === 1 ? (n === 1 ? batches[0].batch : models.join(', '))
       : ships.map(function (sh) { return dgShipLabel(sh) + ': ' + sh.batches.map(function (b) { return b.model; }).join(', '); }).join('; ');
     [q1, q2].forEach(function (d, k) {
       if (!d) return;
       out.push(dgItem({ id: 'ff:est:' + cl[0].key + ':' + (k + 1), kind: 'ff',
-        title: 'Фулфилмент, ' + (n === 1 ? models[0] : dgModels(n)) + (ships.length > 1 ? ', ' + dgShips(ships.length) : ''),
+        title: 'Фулфилмент, ' + (models.length === 1 ? models[0] : dgModels(models.length)) + (ships.length > 1 ? ', ' + dgShips(ships.length) : ''),
         sub: label + ' · обработка, ' + (k + 1) + '/2 · оценка',
         date: d, rub: total / 2, estimate: true,
         meta: { part: k + 1, total: total, date2: k === 0 ? q2 : '', batches: batches,
@@ -324,19 +325,87 @@ function dgFF(src, p, out) {
           batch: n === 1 ? batches[0].batch : '', model: n === 1 ? models[0] : '' } }));
     });
   });
-  // Счёт FBS за месяц: приходит в начале следующего месяца; оценка — прогноз «Счетов ФФ» (N:V: сборка FBS +
-  // короба + хранение по объёму); если прогноза на месяц нет — по последнему счёту
-  if (lastFbsEnd && lastFbsSum > 0) {
-    var ms = dgAdd(lastFbsEnd, 1);
-    for (var k = 0; k < 4; k++) {
-      var a = dgMonthStart(dgAddMonths(ms, k)), b = dgMonthEnd(a), due = dgAdd(dgAddMonths(a, 1), 4);
-      if (due > p.horizon) break;
-      if (a < ms) a = ms;
-      out.push(dgItem({ id: 'ff:fbs:' + a.slice(0, 7), kind: 'ff', title: 'Фулфилмент, счёт FBS',
-        sub: DG_MONTHS[+a.slice(5, 7) - 1] + ' · оценка', date: due, rub: dgR(fbsFc[a.slice(0, 7)] || lastFbsSum), estimate: true,
-        meta: { from: a, to: b } }));
-    }
+  // FBS по месяцам (решение владельца 02.01.2027). Прогноз месяца — «Счета ФФ» N:V (заказы FBS, короба, хранение).
+  // Счета ФФ за FBS закрывают свои дни (период C–D, по месяцу работы, а не по дате счёта); за дни, которых в счетах
+  // ещё нет, сумма считается заново: заказы и короба — прогноз месяца минус уже выставленные по данным WB (J, K),
+  // хранение — по дням. Ошибка ФФ в счёте в остаток не переносится; если счёт меньше расчёта по WB (L − E > 0) —
+  // это «возможна доплата», она остаётся в строке месяца. Оплата — 5-го числа следующего месяца.
+  var fcRows = {}, fbsInv = [];
+  ff.forEach(function (r, i) {
+    var fm = dgIso(r[13]);
+    if (fm && dgNum(r[14]) > 0) fcRows[fm.slice(0, 7)] = { days: dgNum(r[14]), orders: dgNum(r[15]), boxes: dgNum(r[16]),
+      asm: dgNum(r[18]), box: dgNum(r[19]), stor: dgNum(r[20]), total: dgNum(r[21]) };
+    var what = String(r[1] || ''), c = dgIso(r[2]), d = dgIso(r[3]);
+    if (/FBS/i.test(what) && c && d) fbsInv.push({ from: c, to: d, sum: dgNum(r[4]), paid: dgNum(r[6]), left: dgNum(r[7]),
+      orders: dgNum(r[9]), boxes: dgNum(r[10]), should: dgNum(r[11]), row: i + 2 });
+  });
+  var fbsMonths = [], from40 = dgAdd(src.today, -40), startM = dgMonthStart(from40 > p.calStart ? from40 : p.calStart);
+  for (var k = 0; k < 8; k++) {
+    var a = dgAddMonths(startM, k), b = dgMonthEnd(a), ym = a.slice(0, 7), due = dgAdd(dgAddMonths(a, 1), 4);
+    if (due > p.horizon) break;
+    var fc = fcRows[ym], days = dgDays(a, b) + 1, covDays = 0, covOrders = 0, covBoxes = 0, inv = 0, invLeft = 0, extra = 0, lastTo = '';
+    fbsInv.forEach(function (x) {
+      var o1 = x.from > a ? x.from : a, o2 = x.to < b ? x.to : b;
+      if (o1 > o2) return;
+      var share = (dgDays(o1, o2) + 1) / (dgDays(x.from, x.to) + 1);
+      covDays += dgDays(o1, o2) + 1; covOrders += x.orders * share; covBoxes += x.boxes * share;
+      inv += x.sum * share; invLeft += x.left * share;
+      if (x.should > x.sum + 0.5) extra += (x.should - x.sum) * share;
+      if (o2 > lastTo) lastTo = o2;
+    });
+    if (!fc && !covDays && !(lastFbsEnd && a > lastFbsEnd)) continue;
+    var remO = 0, remB = 0, remS = 0, rateO = 40, rateB = 50, remFrom = covDays ? dgAdd(lastTo, 1) : a;
+    if (fc) {
+      rateO = fc.orders > 0 ? fc.asm / fc.orders : 40; rateB = fc.boxes > 0 ? fc.box / fc.boxes : 50;
+      if (covDays < days) {
+        remO = Math.max(0, fc.orders - covOrders); remB = Math.max(0, fc.boxes - covBoxes);
+        remS = fc.stor * (days - covDays) / (fc.days || days);
+      }
+    } else if (!covDays && lastFbsSum > 0) { remS = lastFbsSum; }
+    var rem = dgR(remO * rateO + remB * rateB + remS), ex = dgR(extra);
+    var fcTotal = fc ? dgR(fc.total) : dgR(lastFbsSum);
+    fbsMonths.push({ month: ym, forecast: dgR(inv + rem), plan: fcTotal, invoiced: dgR(inv), unpaid: dgR(invLeft), left: dgR(invLeft + rem + ex),
+      rem: rem, extra: ex });
+    if (rem + ex < 1 || remFrom > b && ex < 1) continue;
+    var mName = DG_MONTHS[+a.slice(5, 7) - 1];
+    out.push(dgItem({ id: 'ff:fbsm:' + ym, kind: 'ff', title: 'Фулфилмент, FBS за ' + mName,
+      sub: (covDays ? (remFrom <= b ? dgShort(remFrom) + ' – ' + dgShort(b) + ' · ' : '') : '') +
+        (rem > 0 ? 'оценка: сборка ' + dgR(remO) + ' шт, короба ' + dgR(remB) + ', хранение' : '') +
+        (ex > 0 ? (rem > 0 ? ' · ' : '') + 'возможна доплата ' + ex.toLocaleString('ru-RU') + ' ₽' : ''),
+      date: due, rub: rem + ex, estimate: true,
+      meta: { from: remFrom <= b ? remFrom : a, to: b, month: ym, fbsMonth: true, parts: { assembly: dgR(remO * rateO), boxes: dgR(remB * rateB),
+        storage: dgR(remS), extra: ex }, orders: dgR(remO), boxN: dgR(remB), plan: fcTotal, invoiced: dgR(inv) } }));
   }
+  // Обработка привозов по месяцам (по месяцу прихода на ФФ): по счетам («Обработка …» с ID партий) + оценка
+  // ещё не выставленных привозов («Расчёт денег» P). Для итога «прогноз / по счетам / осталось» в приложении.
+  var arrOf = {}, proc = {};
+  (src.rd || []).slice(3).forEach(function (r) {
+    var id = String(r[0] || '').trim();
+    if (id) arrOf[id] = dgIso(r[10]) || '';
+  });
+  var pm = function (ym) { return proc[ym] || (proc[ym] = { invoiced: 0, unpaid: 0, est: 0, arrivals: {} }); };
+  ff.forEach(function (r) {
+    var what = String(r[1] || '');
+    if (!/обработк/i.test(what)) return;
+    var ids = what.match(/\d-[А-ЯA-Z]{1,2}-[а-яa-z]+(?:-\d)?/g) || [], arr = '';
+    ids.forEach(function (x) { if (arrOf[x] && (!arr || arrOf[x] < arr)) arr = arrOf[x]; });
+    var ym = (arr || dgIso(r[0]) || '').slice(0, 7);
+    if (!ym) return;
+    var g = pm(ym);
+    g.invoiced += dgNum(r[4]); g.unpaid += dgNum(r[7]);
+  });
+  (src.rd || []).slice(3).forEach(function (r) {
+    var id = String(r[0] || '').trim(), sum = dgNum(r[15]), arr = dgIso(r[10]);
+    if (!id || sum <= 0 || !arr) return;
+    pm(arr.slice(0, 7)).est += sum;
+  });
+  var months = {};
+  fbsMonths.forEach(function (x) { months[x.month] = { month: x.month, fbs: x }; });
+  Object.keys(proc).forEach(function (ym) {
+    var g = proc[ym], m = months[ym] || (months[ym] = { month: ym });
+    m.proc = { forecast: dgR(g.invoiced + g.est), invoiced: dgR(g.invoiced), unpaid: dgR(g.unpaid), est: dgR(g.est), left: dgR(g.unpaid + g.est) };
+  });
+  return Object.keys(months).sort().filter(function (ym) { return ym >= startM.slice(0, 7); }).map(function (ym) { return months[ym]; });
 }
 
 // Месяц из текста «за ноябрь». Зарплата платится после месяца (месяц не позже даты оплаты),
@@ -585,7 +654,7 @@ function dgBuild(src) {
   var items = [];
   dgFactory(src, p, items);
   dgCargo(src, p, items);
-  dgFF(src, p, items);
+  var ffMonths = dgFF(src, p, items);
   dgRecurring(src, p, jr, items);
   ed.manual.forEach(function (m) {
     var paidJ = jr.some(function (j) { return j.id && j.id.indexOf('man:' + m.row + '|') === 0; });
@@ -738,6 +807,7 @@ function dgBuild(src) {
     wb: wb,
     blocks: blocks,
     fab: fab.debt,
+    ffMonths: ffMonths,
     overdue: ruItems.filter(function (it) { return it.overdue; }).length +
       trItems.filter(function (it) { return it.date < today; }).length,
     paidRecent: paidRecent

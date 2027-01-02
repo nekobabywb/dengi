@@ -363,6 +363,7 @@ function renderDebts() {
     h += '<div class="hrow"><b>' + g[1] + (g[0] === 'factory' && S.fab ? ', долг' : '') + '</b><span class="num">' + (g[2] === 'USD' ? usd(sum) + ' · ≈ ' + rub(sum * S.rate) : rub(sum)) + '</span></div><div class="card">';
     xs.forEach(function (x) { h += itemRow(x); });
     h += '</div>';
+    if (g[0] === 'ff' && S.ffMonths && S.ffMonths.length) h += ffMonthsCard();
     if (g[0] === 'factory' && S.fab && S.fab.rows.length) {
       h += '<div class="hrow"><b style="font-size:14px">По срокам договора</b><span>для сверки</span></div><div class="card">' + S.fab.rows.map(function (r) {
         return '<div class="row" style="cursor:default">' + icon('factory') + '<div class="t"><b>' + esc(r.title) + (r.due < S.asOf ? '<span class="tag bad">срок прошёл</span>' : '') + '</b><small>до ' + short(r.due) + ' · ' + esc(r.sub) + '</small></div><div class="amt num">' + usd(r.usd) + '</div><span class="ck none"></span></div>';
@@ -371,6 +372,21 @@ function renderDebts() {
   });
   h += '<div class="card pad"><small class="muted">Налоги и взносы (отсрочка до августа 2027) и доля Арсена (май и октябрь 2027) дальше горизонта календаря — добавлю их сюда отдельной строкой.<br><br>Доля Арсена: по сентябрь 2026 включительно — от прибыли до зарплат, с октября 2026 — после зарплат.</small></div>';
   return h;
+}
+
+// Фулфилмент по месяцам: FBS и обработка привозов — прогноз (счета + оценка), по счетам, осталось оплатить
+function ffMonthsCard() {
+  var MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  var line = function (name, x) {
+    if (!x) return '';
+    return '<div><span>' + name + ': прогноз ' + rub(x.forecast) + (x.invoiced ? ' · по счетам ' + rub(x.invoiced) : '') +
+      (x.extra ? ' · возможна доплата ' + rub(x.extra) : '') + '</span><b class="num">' + (x.left > 0 ? 'осталось ' + rub(x.left) : 'оплачено') + '</b></div>';
+  };
+  return '<div class="hrow"><b style="font-size:14px">Фулфилмент по месяцам</b><span>счёт ФФ заменяет прогноз</span></div><div class="card pad"><div class="split" style="background:none;padding:0;gap:10px">' +
+    S.ffMonths.map(function (m) {
+      return '<div style="flex-direction:column;gap:4px;align-items:stretch"><b>' + MN[+m.month.slice(5, 7) - 1] + ' ' + m.month.slice(0, 4) + '</b>' +
+        '<div class="split">' + line('FBS (сборка, короба, хранение)', m.fbs) + line('Обработка привозов', m.proc) + '</div></div>';
+    }).join('') + '</div></div>';
 }
 
 function renderLog() {
@@ -438,7 +454,18 @@ function sheetPay(id) {
     if (it.meta && it.meta.monthly) h += '<p>Заплатите раньше — платёж в конце месяца станет меньше на эту сумму.</p>';
     h += '<div class="two">' + fld('Сумма, $', 'usd', money(it.usd)) + '<div data-rubwrap="opt" style="' + (tr ? 'display:none' : '') + '">' + fld('Списалось, ₽', 'rub', money(it.rub)) + '</div></div>';
     if (it.meta && it.meta.monthly) h += fabInfo(it);
-  } else h += fld('Сумма, ₽', 'rub', money(it.rub));
+  } else {
+    h += fld('Сумма, ₽', 'rub', money(it.rub));
+    if (it.meta && it.meta.fbsMonth) {
+      var pt = it.meta.parts || {};
+      h += '<div class="split"><div><span>Сборка FBS, ' + (it.meta.orders || 0) + ' шт</span><b class="num">' + rub(pt.assembly || 0) + '</b></div>' +
+        '<div><span>Короба, ' + (it.meta.boxN || 0) + '</span><b class="num">' + rub(pt.boxes || 0) + '</b></div>' +
+        '<div><span>Хранение</span><b class="num">' + rub(pt.storage || 0) + '</b></div>' +
+        (pt.extra ? '<div><span>Возможна доплата по прошлым счетам</span><b class="num">' + rub(pt.extra) + '</b></div>' : '') +
+        '<div><span>Прогноз месяца / уже по счетам</span><b class="num">' + rub(it.meta.plan || 0) + ' / ' + rub(it.meta.invoiced || 0) + '</b></div></div>' +
+        '<p>Это оценка за дни, которых ещё нет в счетах ФФ. Придёт счёт — он заменит оценку.</p>';
+    }
+  }
   if (it.kind === 'factory' || it.kind === 'cargo' || it.kind === 'manual' || it.kind === 'ff') h += '<div class="f"><label>Откуда платили</label>' + seg('from', 'Россия', 'Турция', it.country === 'TR' ? 'TR' : 'RU') + '</div>';
   h += fld('Дата оплаты', 'date', S.asOf, 'date') + '<div class="err"></div><button class="btn" data-ok>Оплачено</button>' +
     '<div class="two"><button class="btn sec" onclick="sheetMove(\'' + esc(it.id) + '\')">Перенести</button><button class="btn sec" onclick="closeSheet()">Отмена</button></div>';
