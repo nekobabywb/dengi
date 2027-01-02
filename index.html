@@ -385,7 +385,7 @@ function ffMonthsCard() {
   return '<div class="hrow"><b style="font-size:14px">Фулфилмент по месяцам</b><span>счёт ФФ заменяет прогноз</span></div><div class="card pad"><div class="split" style="background:none;padding:0;gap:10px">' +
     S.ffMonths.map(function (m) {
       return '<div style="flex-direction:column;gap:4px;align-items:stretch"><b>' + MN[+m.month.slice(5, 7) - 1] + ' ' + m.month.slice(0, 4) + '</b>' +
-        '<div class="split">' + line('FBS (сборка, короба, хранение)', m.fbs) + line('Обработка привозов', m.proc) + '</div></div>';
+        '<div class="split">' + line('FBS, хранение и прочие услуги', m.fbs) + line('Обработка привозов', m.proc) + '</div></div>';
     }).join('') + '</div></div>';
 }
 

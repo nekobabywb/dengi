@@ -330,14 +330,17 @@ function dgFF(src, p, out) {
   // ещё нет, сумма считается заново: заказы и короба — прогноз месяца минус уже выставленные по данным WB (J, K),
   // хранение — по дням. Ошибка ФФ в счёте в остаток не переносится; если счёт меньше расчёта по WB (L − E > 0) —
   // это «возможна доплата», она остаётся в строке месяца. Оплата — 5-го числа следующего месяца.
-  var fcRows = {}, fbsInv = [];
+  var fcRows = {}, fbsInv = [], storInv = [];
   ff.forEach(function (r, i) {
     var fm = dgIso(r[13]);
     if (fm && dgNum(r[14]) > 0) fcRows[fm.slice(0, 7)] = { days: dgNum(r[14]), orders: dgNum(r[15]), boxes: dgNum(r[16]),
       asm: dgNum(r[18]), box: dgNum(r[19]), stor: dgNum(r[20]), total: dgNum(r[21]) };
     var what = String(r[1] || ''), c = dgIso(r[2]), d = dgIso(r[3]);
-    if (/FBS/i.test(what) && c && d) fbsInv.push({ from: c, to: d, sum: dgNum(r[4]), paid: dgNum(r[6]), left: dgNum(r[7]),
+    var fbs = /FBS/.test(what);
+    if (fbs && c && d) fbsInv.push({ from: c, to: d, sum: dgNum(r[4]), paid: dgNum(r[6]), left: dgNum(r[7]),
       orders: dgNum(r[9]), boxes: dgNum(r[10]), should: dgNum(r[11]), row: i + 2 });
+    // Хранение в другом счёте (например, отгрузка FBO + хранение): закрывает дни хранения своего периода
+    else if (/хранени/i.test(what) && c && d) storInv.push({ from: c, to: d, sum: dgNum(r[4]), left: dgNum(r[7]) });
   });
   var fbsMonths = [], from40 = dgAdd(src.today, -40), startM = dgMonthStart(from40 > p.calStart ? from40 : p.calStart);
   for (var k = 0; k < 8; k++) {
@@ -353,13 +356,26 @@ function dgFF(src, p, out) {
       if (x.should > x.sum + 0.5) extra += (x.should - x.sum) * share;
       if (o2 > lastTo) lastTo = o2;
     });
+    // Дни хранения, закрытые счетами (без двойного счёта пересечений)
+    var stDays = {}, otherInv = 0, otherLeft = 0;
+    fbsInv.concat(storInv).forEach(function (x) {
+      for (var dd = x.from > a ? x.from : a; dd <= (x.to < b ? x.to : b); dd = dgAdd(dd, 1)) stDays[dd] = 1;
+    });
+    storInv.forEach(function (x) {
+      var o1 = x.from > a ? x.from : a, o2 = x.to < b ? x.to : b;
+      if (o1 > o2) return;
+      var share = (dgDays(o1, o2) + 1) / (dgDays(x.from, x.to) + 1);
+      otherInv += x.sum * share; otherLeft += x.left * share;
+    });
+    var stCov = Object.keys(stDays).length;
+    inv += otherInv; invLeft += otherLeft;
     if (!fc && !covDays && !(lastFbsEnd && a > lastFbsEnd)) continue;
     var remO = 0, remB = 0, remS = 0, rateO = 40, rateB = 50, remFrom = covDays ? dgAdd(lastTo, 1) : a;
     if (fc) {
       rateO = fc.orders > 0 ? fc.asm / fc.orders : 40; rateB = fc.boxes > 0 ? fc.box / fc.boxes : 50;
-      if (covDays < days) {
-        remO = Math.max(0, fc.orders - covOrders); remB = Math.max(0, fc.boxes - covBoxes);
-        remS = fc.stor * (days - covDays) / (fc.days || days);
+      if (covDays < days || stCov < days) {
+        if (covDays < days) { remO = Math.max(0, fc.orders - covOrders); remB = Math.max(0, fc.boxes - covBoxes); }
+        remS = fc.stor * Math.max(0, days - stCov) / (fc.days || days);
       }
     } else if (!covDays && lastFbsSum > 0) { remS = lastFbsSum; }
     var rem = dgR(remO * rateO + remB * rateB + remS), ex = dgR(extra);
