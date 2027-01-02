@@ -573,7 +573,12 @@ function dgIncomes(src, p, ed) {
     var m = String(r[0] || '').match(/^(\d{2})\.(\d{2})/);
     if (!m) return;
     var mon = +m[2];
-    if (prevM && mon < prevM) year++;
+    // Год первой строки — ближайший к сегодняшнему дню (в январе первая неделя листа может быть ещё декабрьской:
+    // раньше она считалась декабрём нового года, и весь прогноз WB уезжал на год вперёд — ошибка 02.01.2027).
+    if (!prevM) {
+      var tm = +today.slice(5, 7);
+      if (mon - tm > 6) year--; else if (tm - mon > 6) year++;
+    } else if (mon < prevM) year++;
     prevM = mon;
     var wk = year + '-' + m[2] + '-' + m[1], f = dgNum(r[3]), when = dgAdd(wk, off), we = dgAdd(wk, 6);
     if (f <= 0 || when < today) return;
