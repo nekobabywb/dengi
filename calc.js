@@ -95,6 +95,8 @@ function dgParams(src) {
     eduTotal: dgNum(dgByLabel(S, /Долг за обучение/)) || 0,
     eduNote: String(dgByLabel(S, /Долг за обучение/, 2) || ''),
     bankFee: dgNum(dgByLabel(T, /^Банк: обслуживание/)) || 0,
+    wbBankFee: dgNum(dgByLabel(T, /^ВБ Банк: услуги/)) || 0,
+    wbBankFrom: dgIso(dgByLabel(T, /^ВБ Банк: услуги/, 3)) || '2027-01-01',
     claudeUsd: dgNum(dgByLabel(T, /^Нейросети/, 1, true)) || 25,
     courier: dgNum(dgByLabel(T, /^Курьер карго/)) || 1500,
     calStart: '2026-12-01',
@@ -487,13 +489,21 @@ function dgRecurring(src, p, jr, out) {
         title: 'Долг за обучение', sub: (k + 1) + ' из ' + n, date: due, rub: amt - cover }));
     }
   }
-  // Банк: списывается сам 1-го числа — в календаре без галочки
-  if (p.bankFee > 0) {
-    for (var b = dgAddMonths(src.today, 1); b <= p.horizon; b = dgAddMonths(b, 1)) {
-      out.push(dgItem({ id: 'bank:' + b.slice(0, 7), kind: 'bank', title: 'Банк', sub: 'списывается сам',
-        date: b, rub: p.bankFee, auto: true }));
+  // Банки: списывают сами 1-го числа — в календаре без галочки. Т-Банк — «Тарифы» «Банк: обслуживание…»,
+  // ВБ Банк — «ВБ Банк: услуги» (1 800 ₽ с января 2027, владелец 02.01.2027). Месяцы после последнего пересчёта
+  // тоже строим: dgBuild вычтет их из «на счетах». Месяц, списание которого записано в «Журнал оплат», пропускаем.
+  var rcDate = dgRecount(src).ruDate || src.today;
+  [['bank', 'Банк', p.bankFee, '', /(^|[^а-яё])т-?банк/i], ['wbbank', 'ВБ Банк', p.wbBankFee, p.wbBankFrom, /вб банк/i]].forEach(function (f) {
+    if (!(f[2] > 0)) return;
+    for (var b = dgMonthStart(rcDate < src.today ? rcDate : src.today); b <= p.horizon; b = dgAddMonths(b, 1)) {
+      if (b <= rcDate && b <= src.today) continue;
+      if (f[3] && b < dgMonthStart(f[3])) continue;
+      var inJournal = jr.some(function (j) { return j.date.slice(0, 7) === b.slice(0, 7) && f[4].test(j.what) && /услуг|обслужив|комисси/i.test(j.what); });
+      if (inJournal) continue;
+      out.push(dgItem({ id: f[0] + ':' + b.slice(0, 7), kind: 'bank', title: f[1], sub: 'списывается сам',
+        date: b, rub: f[2], auto: true }));
     }
-  }
+  });
 }
 
 // ───────── поступления WB ─────────
@@ -717,7 +727,11 @@ function dgBuild(src) {
       country: transfer ? 'RU' : j.from, transfer: transfer, undoable: !!j.id });
   });
   // Банк списывается сам: после даты считаем списанным
-  items.forEach(function (it) { if (it.auto && it.date <= today && it.date > rc.ruDate) { ru -= it.rub; it.done = true; } });
+  items.forEach(function (it) { if (it.auto && it.date <= today && it.date > rc.ruDate) {
+    ru -= it.rub; it.done = true;
+    if (it.date >= dgAdd(today, -14)) paidRecent.push({ id: 'auto:' + it.id, row: 0, appId: '', title: it.title, what: it.sub,
+      date: it.date, rub: it.rub, usd: 0, country: 'RU', transfer: false, undoable: false });
+  } });
 
   // Россия и Турция по отдельности
   var ruItems = items.filter(function (it) { return it.country !== 'TR' && !it.done; });
