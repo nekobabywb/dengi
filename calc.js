@@ -387,8 +387,11 @@ function dgFF(src, p, out) {
   ff.forEach(function (r) {
     var what = String(r[1] || '');
     if (!/обработк/i.test(what)) return;
-    var ids = what.match(/\d-[А-ЯA-Z]{1,2}-[а-яa-z]+(?:-\d)?/g) || [], arr = '';
-    ids.forEach(function (x) { if (arrOf[x] && (!arr || arrOf[x] < arr)) arr = arrOf[x]; });
+    var arr = '';
+    Object.keys(arrOf).forEach(function (x) {
+      var i = what.indexOf(x), nx = i >= 0 ? what.charAt(i + x.length) : '';
+      if (i >= 0 && !/[0-9A-Za-zА-Яа-яЁё-]/.test(nx) && arrOf[x] && (!arr || arrOf[x] < arr)) arr = arrOf[x];
+    });
     var ym = (arr || dgIso(r[0]) || '').slice(0, 7);
     if (!ym) return;
     var g = pm(ym);
