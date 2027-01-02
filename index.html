@@ -229,7 +229,11 @@ function renderCal() {
   // главная карточка
   var horizonDays = Math.max(1, days(today, r.horizon)), toRun = r.runway ? Math.max(0, days(today, r.runway)) : horizonDays;
   var pct = Math.min(100, Math.round(toRun / Math.min(60, horizonDays) * 100));
-  h += '<div class="hero"><div class="lbl">Можно тратить прямо сейчас</div><h1 class="num">' + rub(r.free) + '</h1>' +
+  var spare = r.spare != null ? r.spare : r.free;
+  h += '<div class="hero"><div class="lbl">' + (spare < 0 ? 'Не хватает по плану' : 'Свободно сверх плана') + '</div><h1 class="num">' + rub(Math.abs(spare)) + '</h1>' +
+    '<div style="font-size:12.5px;line-height:1.45;color:rgba(255,255,255,.85);margin:-4px 0 10px">' +
+    (spare < 0 ? 'самая низкая точка — ' + short(r.spareDate) + '. ' : 'можно потратить — все платежи по плану останутся как есть; самый низкий остаток ' + short(r.spareDate) + '. ') +
+    (r.nextIncome ? 'До выплаты WB ' + short(r.nextIncome) + ' останется <b>' + rub(r.free) + '</b>.' : '') + '</div>' +
     '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:rgba(255,255,255,.85)">' +
     '<span>' + (r.runway ? 'Денег хватит до <b style="color:#F8C48C;font-weight:800">' + short(r.runway) + '</b>' : 'Денег хватает на весь план') + '</span>' +
     '<span>' + (r.nextIncome ? 'выплата WB ' + short(r.nextIncome) : '') + '</span></div>' +

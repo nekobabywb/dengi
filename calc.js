@@ -783,6 +783,17 @@ function dgBuild(src) {
     if (blocks.length >= 40) break; // было 12: календарь обрывался на 12-м поступлении (20.12.2026)
   }
 
+  // «Свободно сверх плана» (решение владельца 02.01.2027): самая низкая точка плана в России до конца горизонта —
+  // столько можно потратить сейчас, и ни один платёж по плану (в том числе оплата фабрике в конце месяца) не изменится.
+  // Точка — после расходов блока, перед следующим поступлением. Меньше нуля — по плану где-то не хватает.
+  var spare = null, spareDate = today;
+  blocks.forEach(function (bk) {
+    if (spare === null || bk.remain < spare) {
+      spare = bk.remain;
+      spareDate = bk.items.reduce(function (m, it) { var d = it.date < today ? today : it.date; return d > m ? d : m; }, bk.from);
+    }
+  });
+
   // «Хватит до»: идём по дням, сначала расходы дня, потом поступления (осторожно)
   var runway = null, bal = ru, evs = [];
   ruItems.forEach(function (it) { evs.push({ d: it.date < today ? today : it.date, v: -it.rub, o: 0 }); });
@@ -826,6 +837,7 @@ function dgBuild(src) {
   return {
     asOf: today, rate: p.rate, timeline: timeline, incomes: incList,
     ru: { onAccounts: dgR(ru), recountDate: rc.ruDate, free: blocks.length ? blocks[0].remain : dgR(ru),
+      spare: spare === null ? dgR(ru) : dgR(spare), spareDate: spareDate,
       nextIncome: blocks.length > 1 ? blocks[1].from : '', runway: runway, horizon: p.horizon },
     tr: { onHand: dgR2(tr), recountDate: rc.trDate, free: dgR2(trFree), transfers: transfers, rows: trRows },
     wb: wb,
